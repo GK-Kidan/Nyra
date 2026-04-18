@@ -1,2 +1,3 @@
-# Portfolio
-My Programming Portfolio
+# Nyra
+
+My Virtual Assistant Nyra
