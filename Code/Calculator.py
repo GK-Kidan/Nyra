@@ -2,7 +2,7 @@ from Filter_Set import _filter
 
 History = "../Files/Calc_History.txt"
 
-def _History(Info, Type, Read=False):
+def _History(Info, Type):
    if Type and Info != "":
        with open(History, "a+") as f:
            Data = ("Q: " + str(Info))
@@ -14,11 +14,6 @@ def _History(Info, Type, Read=False):
            Data = ("A: " + str(Info))
            f.write(Data)
            f.close()
-
-   if Read:
-       with open(History, "r+") as f:
-           Last_Ans = f.read(-1)
-           return _filter(Key="_calculator",Code=Last_Ans)
 
 def Tokeniser(data):
    Array = data.split()

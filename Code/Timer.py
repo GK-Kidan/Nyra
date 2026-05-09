@@ -17,7 +17,6 @@ def Time_Extract(I):
     Hours = 0
     Minutes = 0
     Seconds = 0
-    print(I)
 
     #Checks for hours
     h = re.search(r'(\d+)\s*(hour|hours|hr|hrs|h)',I)
@@ -137,7 +136,7 @@ def Initilise(Position, End_Time):
     t.start()
 
 #With user input it looks for an ID, if there is an ID it would return the ID if else it returns all timers
-def check_timers(Input="Void"):
+def check_timers(Input=None):
     ID = Filter_Set._filter(Key="_timer",Code=Input)
     try:
         if int(ID):

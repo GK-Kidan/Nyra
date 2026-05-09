@@ -1,8 +1,10 @@
 import json
 import os
+import Language_Model as LLM
+
 from Backbone import say, Voice_Input
 
-Storage = "C:/Users/GKTit/Documents/Nyra/Prototype_3/Files/Notes.json"
+Storage = "../Files/Notes.json"
 
 def New_Note(Data):
     # New Packet Note
@@ -64,10 +66,16 @@ def Read_Note(Heading):
         else:
              return ("File not found")
 
-#Sends a compilation of every note
-def All_Notes():
-    with open(Storage, "r+") as f:
-        f = json.load(f)
-        return f
-
-        #(f[i]["_Note"]) returns the primary note
+def Noting(Input, Key):
+    match Key:
+        case "_Add":
+            Header = LLM.Extract("notes_header",Input)
+            Content = LLM.Extract("notes_header",Input)
+            New_Note([Header,Content])
+        case "_Check":
+            Header = LLM.Extract("notes_header",Input)
+            Read_Note(Header)
+        case "_Delete":
+            Header = LLM.Extract("notes_header",Input)
+            Delete_Note(Header)
+           

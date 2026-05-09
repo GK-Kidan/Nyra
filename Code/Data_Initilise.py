@@ -67,18 +67,7 @@ def Voice_Macros(Macro,Command):
     with open(Voice_Macros_File, "w") as f:
         json.dump(Content, f, indent=2)
 
-def Permissions():
-    with open(Permissions_File, "w+") as F:
-        Json_Dump = {
-            "Start_Up": False,
-            "Location_Permission": True,
-            "File_Usage_Permission": True,
-            "Mic_Usage_Permission": True
-        }
-        json.dump(Json_Dump, F)
-
 
 def Data_Initilise():
     Commands()
     Core_Data()
-    Permissions()

@@ -9,7 +9,9 @@ import Filter_Set
 from Backbone import say, Voice_Input
 from threading import Thread
 
-Reminders_JSON = "../Files/Reminders_Data.json"
+import Language_Model as LLM
+
+Reminders_JSON = "./Files/Reminders_Data.json"
 
 #Reminder
 ##Using the data the user gave from the transcript, finds and extracts the user's time data
@@ -46,7 +48,7 @@ def Reminder_Extract(Data):
     return Extract
 
 ##This is the initial stage the user is sent to
-def Reminder_Process(Data, Key):
+def _Run(Key):
     #Using the token from the tokenised data the user would be sent to add a reminder and then further asked for more data.
     if Key == "Add":
         say("Sure, at what time")
@@ -338,5 +340,3 @@ def quick_start():
         Note = File[i]["_note"]
         Name = i
         updating(Data,Time,Name,Note)
-
-add_reminder([25,3,2026,14,1],"Jump",[0,0,0,0,0],"Jump")

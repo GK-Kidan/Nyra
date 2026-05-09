@@ -6,26 +6,15 @@ from pycaw.utils import AudioUtilities
 from pycaw.pycaw import IAudioEndpointVolume
 
 import pvporcupine
-import GUI
 import Reminder
-import threading
 import json
 import Allocation
-
-#Permissions
-Location = False
-File = False
-Mic = False
 
 #Media Control
 speakers = AudioUtilities.GetSpeakers()
 volume = speakers.EndpointVolume.QueryInterface(IAudioEndpointVolume)
 
-with open(Core.Permissions_File, "r+") as f:
-    f = json.load(f)
-    Location = f["Location_Permission"]
-    File = f["File_Usage_Permission"]
-    Mic = f["Mic_Usage_Permission"]
+Username = "Titan"
 
 def Initialise(File):
     with open(File, "r") as f:
@@ -75,24 +64,10 @@ def Volume_Control(P):
         else:
             volume.SetMasterVolumeLevelScalar(Num/100, None)
 
-#Starts the GUI in a seperate thread
-def Start_GUI():
-
-    #Opens GUI
-    def GUI_Thread():
-        GUI.Run_GUI()
-
-    t = threading.Thread(target=GUI_Thread)
-
-    t.start()
-
 #Runs the system as a whole
 def Main_System():
     #Starts by reinitilising any set reminders
     Reminder.quick_start()
-    Allocation.Timer_Quick()
-    #Opens the GUI
-    Start_GUI()
 
     porcupine = pvporcupine.create(
         access_key=Core.Porcupine_Access_Key,
@@ -101,25 +76,22 @@ def Main_System():
     recoder = PvRecorder(device_index=-1, frame_length=porcupine.frame_length)
 
     #Informs the user that the program is fully ready
-    Core.say("Running")
+    Core.say(f"Welcome {Username}")
+
+    recoder.start()
 
     #Keeps the program on
-    while True:
-        #Secondary Check that the program has had no errors yet
-        Core.say("Active")
-        #Checks for hot word
-        try:
-            recoder.start()
-            while True:
-                #Reads for hotword specifically
-                keyword_index = porcupine.process(recoder.read())
-                #If found it would enable the speech to text mode ready for commands
-                if keyword_index >= 0:
-                    Allocation.Nyra()
-        except:
-            continue
-
-    #Program is closed
-    Core.say("Goodbye")
+    try:
+        while True:
+            print("waiting")
+            Allocation.Nyra()
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print(f"Main loop error: {e}")
+    finally:
+        recoder.stop()
+        porcupine.delete()
+        Core.say("Goodbye")
 
 Main_System()

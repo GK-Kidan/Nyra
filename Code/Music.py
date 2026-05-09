@@ -1,30 +1,42 @@
-import spotipy
-import pyautogui
-import time
-import webbrowser
-import os
+import yt_dlp
+import pygame
+import threading
 
-Name_Spot = "Nyra"
-ID_Spot = os.getenv("Spotify_ID")
-Secret_Spot = os.getenv("Spotify_Secret")
-URL_Spot = "https://google.com/callback/"
+from Backbone import say
 
-obj = spotipy.SpotifyOAuth(ID_Spot, Secret_Spot, URL_Spot)
-token_dict = obj.get_access_token()
-token = token_dict['access_token']
-spotifyObj = spotipy.Spotify(auth=token)
-user_name = spotifyObj.current_user()
+Playback_Thread = None
 
-#Playing Music
+def Playback_Loop():
+    while pygame.mixer.music.get_busy():
+        pygame.time.Clock().tick(10)
+
 def Play_Song(Search):
-    results = spotifyObj.search(Search, 1, 0, "track")
-    songs_dict = results['tracks']
-    song_items = songs_dict['items']
-    song = song_items[0]['external_urls']['spotify']
+    print(Search)
+    t = threading.Thread(target=Play, args=(Search,), daemon=True)
+    t.start()
 
-    pyautogui.press("pause")
-    time.sleep(1)
-    webbrowser.open(song, new=2)
-    pyautogui.press("play")
+def Play(Search):
+    ydl_opts = {
+    'format': 'bestaudio/best',
+    'outtmpl': 'current_song.%(ext)s',
+    'postprocessors': [{
+        'key': 'FFmpegExtractAudio',
+        'preferredcodec': 'mp3',
+    }],
+    'quiet': True,
+    'extractor_args': {'youtube': {'js_runtimes': ['nodejs']}},
+}
 
-    return (f"Playing {Search}")
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        ydl.download([f"ytsearch1:{Search}"])
+
+    say(f"Playing {Search}")
+
+    pygame.mixer.init()
+    pygame.mixer.music.load("current_song.mp3")
+    pygame.mixer.music.play()
+
+    Playback_Thread = threading.Thread(target=Playback_Loop, daemon=True)
+    Playback_Thread.start()
+    Playback_Thread.join()
+

@@ -58,10 +58,11 @@ def Initilise(End_Time):
 #Processing Control, chooses between time and direct turn off
 def Power_Control(Phrase=None):
     #Checks if there is a time request with the command
-    if ("hours"|"hour"|"minute"|"minutes"|"second"|"seconds") in Phrase.lower():
-        Time = add_timer(Phrase)
-        say(f"added a power off function for {Time} seconds from now")
-    #If none it will directly turn off the computer
-    else:
-        Power_PC_Off()
+    try:
+        if ("hours"|"hour"|"minute"|"minutes"|"second"|"seconds") in Phrase.lower():
+            Time = add_timer(Phrase)
+            say(f"added a power off function for {Time} seconds from now")
+        #If none it will directly turn off the computer
+    except:
+            Power_PC_Off()
 

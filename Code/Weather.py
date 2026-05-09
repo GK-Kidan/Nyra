@@ -4,22 +4,28 @@ import asyncio
 
 from Filter_Set import _filter
 
-async def getweather(Place):
+# Based on the location uses the python library to extract data and return the weather
+async def _Weather(Place):
+    #Initiates and starts the library
     async with python_weather.Client(unit=python_weather.METRIC) as client:
+        # Gets the weather for the next couple days and hours and stores them
         weather = await client.get(Place)
         Daily_FC = []
         Hours_FC = []
 
+        # Gets the weather in the next couple hours
         Hour = weather.datetime.hour
         Hour_Click = (round(Hour / 3)) + 1
 
+        # Extracts description, temperature and chance of rain, currently
         Cur_Desc = str(weather.description)
         Cur_Temp = str(weather.temperature)
         Cur_Rain = str(weather.precipitation * 100)
+        
+        # Places all extracted data in a user friendly format
+        Current_W_Data = (f"{Cur_Desc} With a current temperature of {Cur_Temp} degrees celcius. With a {Cur_Rain} percent chance of rain")
 
-        Current_W_Data = (
-                    Cur_Desc + " With a current temperature of " + Cur_Temp + " degrees celcius. With a " + Cur_Rain + " percent chance of rain")
-
+        # Fills in the arrays with the needed data
         for daily in weather.daily_forecasts:
             Daily_FC.append(daily)
 
@@ -27,9 +33,10 @@ async def getweather(Place):
             for hourly in daily.hourly_forecasts:
                 Hours_FC.append(hourly)
 
+        # The forecasted weather is extracted
         Expected = str(Hours_FC[Hour_Click])
         Weather_Data_Hr = Expected.split()
-        Temperature = Weather_Data_Hr[3]
+        Temperatuwre = Weather_Data_Hr[3]
         Desc = Weather_Data_Hr[4:(len(Weather_Data_Hr) - 1)]
 
         Description = ' '.join(str(x) for x in Desc)
@@ -37,32 +44,14 @@ async def getweather(Place):
         Temperature = _filter(Key="_weather",Code=Temperature)
         Description = _filter(Key="_weather",Code=Description)
 
-        weather = (
-                    f"The weather today is {Current_W_Data}. With it expected within the next 3 hours to have temperatures of "
-                    f"{Temperature} degrees Celcius, and {Description}"
-        )
+        # Returns the current weather and what is forecasted.
+        weather = (f"The weather today is {Current_W_Data}. With it expected within the next 3 hours to have temperatures of {Temperature} degrees Celcius, and {Description}")
         return weather
 
-
-def _City(Info):
-    Info = _filter(Key="_weather_2", Code=Info)
-
-    if Info == "":
-        Info = None
+# Executes the main program
+def _Run(City):
+    if City != "":
+        return (asyncio.run((_Weather(City))))
     else:
-        pass
-
-    return Info
-
-
-def _Run(Info,Permission):
-    City = _City(Info)
-    if City != None:
-        return (asyncio.run((getweather(City))))
-    elif Permission == True:
         g = geocoder.ip('me')
-        return (asyncio.run((getweather(str(g.city)))))
-    elif Permission == False:
-        return ("Cannot get current location due to missing permission, please state an existing location instead")
-
-print(_Run("New York",True))
+        return (asyncio.run((_Weather(str(g.city)))))

@@ -1,47 +1,38 @@
 #Library
 import os
-import vosk
-import pyaudio
 import asyncio
 import edge_tts
 import time
 import json
-import librosa
 import pygame
 import datetime
+import wave
+import tempfile
+import pyaudio
+import numpy as np
+from faster_whisper import WhisperModel
 
+model = WhisperModel("medium.en", device="cuda", compute_type="float16")
 from pycaw.utils import AudioUtilities
 from pycaw.pycaw import IAudioEndpointVolume
 
-import Media_Control as Media
-
 Porcupine_Access_Key = os.getenv("Porcupine_Access_Key")
-Voice_Macros_File = "../Files/Voice_Macros.json"
+Voice_Macros_File = "./Files/Voice_Macros.json"
 
-Core_File =  "../Files/Core.json"
+Core_File =  "./Files/Core.json"
 
-Nyra_Hotword_File = "C:/Users/GKTit/Documents/Nyra/data/Hey_Nyra/Hey-Naira_en_windows_v4_0_0.ppn"
+Nyra_Hotword_File = "./Hey-Naira_en_windows_v4_0_0/Hey-Naira_en_windows_v4_0_0.ppn"
 
-Commands_File = "../Files/Commands.json"
-Permissions_File = "../Files/Permissions.json"
-Filter_File = "../Files/Filter_Set.json"
+Commands_File = "./Files/Commands.json"
+Permissions_File = "./Files/Permissions.json"
+Filter_File = "./Files/Filter_Set.json"
 
 # Listening Files
-model_path = "C:/Users/GKTit/Documents/Nyra/Vosk_Model/Model"
-model = vosk.Model(model_path)
-
-rec = vosk.KaldiRecognizer(model, 16000)
-
 Voice = "en-GB-SoniaNeural"
 Speech_File = "Audio.mp3"
-Bubbles_File = "../Files/Speech_Bubble.json"
+Bubbles_File = "./Files/Speech_Bubble.json"
 
-def Get_User():
-    with open(Core_File, "r+") as f:
-        file = json.load(f)
-        return (file["User"])
-
-User = Get_User()
+User = "Titan"
 
 p = pyaudio.PyAudio()
 stream = p.open(format=pyaudio.paInt16,
@@ -52,74 +43,90 @@ stream = p.open(format=pyaudio.paInt16,
 
 Run = True
 
-#Permissions
-Location = False
-File = False
-Mic = False
-
-#Media Control
+# Media Control
 speakers = AudioUtilities.GetSpeakers()
 volume = speakers.EndpointVolume.QueryInterface(IAudioEndpointVolume)
 
-with open(Permissions_File, "r+") as f:
-    f = json.load(f)
-    Location = f["Location_Permission"]
-    File = f["File_Usage_Permission"]
-    Mic = f["Mic_Usage_Permission"]
+pygame.mixer.pre_init(frequency=22050, size=-16, channels=1, buffer=512)
+pygame.mixer.init()
 
-# Text to Speech Function/Cecilia Speaking
-def say(i):
+_tts_loop = asyncio.new_event_loop()
+
+def say(text: str):
+    if not text:
+        return
     try:
-        async def amain(j) -> None:
-            communicate = edge_tts.Communicate(j, Voice)
+        async def _tts(t: str):
+            communicate = edge_tts.Communicate(t, Voice)
             await communicate.save(Speech_File)
+            
+        def _get_mp3_duration(file_path):
+            sound = pygame.mixer.Sound(file_path)
+            return float(sound.get_length())
 
-        def get_duration_librosa(file_path):
-            k, l = librosa.load(file_path)
-            secs = librosa.get_duration(y=k, sr=l)
-            return secs
+        _tts_loop.run_until_complete(_tts(text))
 
-        asyncio.run(amain(i))
-
-        a = get_duration_librosa(Speech_File)
-
-        pygame.mixer.init()
+        duration = _get_mp3_duration(Speech_File)
         speech_sound = pygame.mixer.Sound(Speech_File)
         speech_sound.play()
-        time.sleep(a)
-        pygame.mixer.quit()
-    except:
-        print("None to say")
-        return
+        time.sleep(duration)
 
-# Cecillia Listening 
+    except Exception as e:
+        print(f"say() error: {e}")
+
+
+# --- Voice input with silence detection instead of a fixed 5-second window ---
+_SAMPLE_RATE    = 16000
+_CHUNK          = 4096
+_SILENCE_THRESH = 500    # RMS amplitude below this = silence; tune to your mic
+_SILENCE_SECS   = 1.2    # Stop after this many consecutive seconds of silence
+_MAX_SECS       = 8      # Hard cap to avoid infinite waits
+
+def _rms(chunk_bytes: bytes) -> float:
+    samples = np.frombuffer(chunk_bytes, dtype=np.int16).astype(np.float32)
+    return float(np.sqrt(np.mean(samples ** 2))) if len(samples) else 0.0
+
 def Voice_Input():
-    while True:
-        try:
-            data = stream.read(4096, exception_on_overflow=False)
-            if rec.AcceptWaveform(data):
-                result = json.loads(rec.Result())
-                recognized_text = result['text']
+    frames = []
+    silent_chunks = 0
+    chunks_per_sec = _SAMPLE_RATE / _CHUNK
+    silence_limit  = int(_SILENCE_SECS * chunks_per_sec)
+    max_chunks     = int(_MAX_SECS * chunks_per_sec)
+    speaking_started = False
 
-                if bool(recognized_text):
-                    return (recognized_text.lower())
+    for _ in range(max_chunks):
+        data = stream.read(_CHUNK, exception_on_overflow=False)
+        frames.append(data)
+        rms = _rms(data)
 
-        except OSError as e:
-            print(f"Audio stream error: {e}")
-            continue
+        if rms > _SILENCE_THRESH:
+            speaking_started = True
+            silent_chunks = 0
+        elif speaking_started:
+            silent_chunks += 1
+            if silent_chunks >= silence_limit:
+                break  
 
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+        with wave.open(tmp.name, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(_SAMPLE_RATE)
+            wf.writeframes(b"".join(frames))
+        tmp_path = tmp.name
+
+    segments, _ = model.transcribe(tmp_path)
+    text = "".join(seg.text for seg in segments).strip().lower()
+
+    os.remove(tmp_path)
+    print(text)
+    return text if text else None
 
 
 def Initialise(File):
     with open(File, "r") as f:
-        File = json.load(f)
-        return File
+        return json.load(f)
 
 def TheTime():
     now = datetime.datetime.now()
-    hr = now.time().hour
-    min = now.time().minute
-    T = (f"{hr} {min}")
-    say(f"The time is {T}")
-
-Commands = Initialise(Commands_File)
+    say(f"The time is {now.hour} {now.minute}")

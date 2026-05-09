@@ -9,7 +9,7 @@ from Backbone import say
 speakers = AudioUtilities.GetSpeakers()
 volume = speakers.EndpointVolume.QueryInterface(IAudioEndpointVolume)
 
-Commands_File = "../Files/Commands.json"
+Commands_File = "./Files/Commands.json"
 
 p = pyaudio.PyAudio()
 stream = p.open(format=pyaudio.paInt16,
