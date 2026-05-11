@@ -27,12 +27,15 @@ Commands = Initialise(Core.Commands_File)
 def Volume_Control(P):
     G = _filter(Key="_volume",Code=P)
     I = G.split()
+    Num = None
 
     #Converts the volume level into a float value
     try:
         Num = (round(float(I[0]) / 2))
     except:
         Num = None
+
+    print(Num)
 
     #Adjusts the volume downwards
     if (P.split())[0] in Commands["Volume_Down"] or Commands["Volume_Down(OBS)"]:
@@ -83,8 +86,12 @@ def Main_System():
     #Keeps the program on
     try:
         while True:
-            print("waiting")
-            Allocation.Nyra()
+        #Reads for hotword specifically
+            keyword_index = porcupine.process(recoder.read())
+            #If found it would enable the speech to text mode ready for commands
+            if keyword_index >= 0:
+                Core.say("What's Up")
+                Allocation.Nyra()
     except Exception as e:
         import traceback
         traceback.print_exc()

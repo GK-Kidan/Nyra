@@ -1,6 +1,6 @@
 import json
 
-Clear_JSON = "C:/Users/GKTit/Documents/Nyra/Prototype_3/Files/Filter_Set.json"
+Clear_JSON = "./Files/Filter_Set.json"
 
 def initialise():
     with open(Clear_JSON, "w+") as f:
@@ -12,7 +12,8 @@ def initialise():
             "_calculator": ["what's ", "what is ", "what ", "is ", "calculator ", "by ", "the ", "of ", "off ", "to ", "'s ","A: "],
             "_UI": ["open", "please","close","the","a","now"],
             "_reminder": ["please", "add", "remove", "delete", "at","every"],
-            "_timer": ["set ", "timer ", "make ", "a ", "create "]
+            "_timer": ["set ", "timer ", "make ", "a ", "create "],
+            "_music": ["play"]
         }
         json.dump(File, f)
 

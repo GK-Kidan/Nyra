@@ -74,13 +74,11 @@ def say(text: str):
     except Exception as e:
         print(f"say() error: {e}")
 
-
-# --- Voice input with silence detection instead of a fixed 5-second window ---
 _SAMPLE_RATE    = 16000
 _CHUNK          = 4096
-_SILENCE_THRESH = 500    # RMS amplitude below this = silence; tune to your mic
-_SILENCE_SECS   = 1.2    # Stop after this many consecutive seconds of silence
-_MAX_SECS       = 8      # Hard cap to avoid infinite waits
+_SILENCE_THRESH = 500    
+_SILENCE_SECS   = 1.2    
+_MAX_SECS       = 8      
 
 def _rms(chunk_bytes: bytes) -> float:
     samples = np.frombuffer(chunk_bytes, dtype=np.int16).astype(np.float32)

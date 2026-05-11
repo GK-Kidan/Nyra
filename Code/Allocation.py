@@ -40,6 +40,11 @@ def Nyra():
 
     # Language Model Classifies relative to current tokens
     Token = LLM.Classify(Phrase)
+    
+    if Token == "LLM":
+        Reevaluate = LLM.Chat(Phrase)
+        Token = LLM.Classify(Reevaluate)
+
     print(Token)
 
     # Match the token the function
@@ -97,8 +102,11 @@ def Nyra():
 
         # Playing Music
         case "Music_Playing":
-            Music.Play_Song(LLM.Extract("music", Phrase))
+            Music.Play_Song(_filter("_music",Phrase))
             return
+        
+        case "Default_Playlist":
+            Music.Default_Playlist()
 
         # Time Telling
         case "Time":
@@ -131,10 +139,7 @@ def Nyra():
         # UI Navigation
         case "UI_Navigation":
             App = LLM.Extract("UI_Nav", Phrase)
-            if App[0] == "open":
-                AppOpener.open(App[1], match_closest=True)
-            elif App[0] == "close":
-                AppOpener.close(App[1], match_closest=True)
+            AppOpener.open(App, match_closest=True)
             return
 
         # LLM Fallback

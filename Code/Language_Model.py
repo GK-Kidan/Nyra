@@ -8,14 +8,38 @@ MAX_HISTORY = 100
 
 SYSTEM_PROMPT = """You are Nyra, a personal AI assistant. You are helpful, concise, warm and conversational.
 You are running on a Windows PC and integrated with the user's system.
-You can control timers, reminders, music, volume, notes and the weather among other things.
-Keep responses short and inviting — you are being converted to speech, so avoid bullet points,
-markdown, or long lists. Respond in plain conversational sentences."""
+You can control timers, reminders, music, volume, notes, the weather, serve as a calculator, google stuff, Turn off the system.
+Keep responses short — you are being converted to speech, so avoid bullet points,
+markdown, or long lists. Respond in plain conversational sentences. """
 
 INTENT_PROMPT = """You are classifying a voice command into one of these intents:
     Google, Timer, Get_Timers, Mute, Volume_Control, Notes_Add, Notes_Check, Notes_Delete, Pause, Next_Song,
     Prev_Song, Repeat_Song, Music_Playing, PC_Off, Time, Weather, Calculator,
     Reminder_Check, Reminder_Add, Reminder_Delete, UI_Navigation
+
+    Use the following data set to aid you, but do not limit it to just this:
+            "Note_R": ["read me a note", "give me a note"],
+            "Note_W": ["write me a note", "take this note"],
+            "Note_D": ["delete a note", "remove a note"],
+            "Calculate": ["calculate", "calculator"],
+            "Next_Song": ["next song"],
+            "Prev_Song": ["last song", "previous song"],
+            "Repeat_Song": ["repeat song", "restart song", "replay song"],
+            "Volume_Up": ["raise volume", "increase volume"],
+            "Volume_Down": ["reduce volume", "decrease volume"],
+            "Volume_Up": ["pump it up"],
+            "Volume_Down": ["turn it down", "tone it down"],
+            "Mute": ["mute", "silence", "quiet"],
+            "Timer": ["what timers are running"],
+            "Power_Off": ["turn off computer", "activate shutdown", "system shutdown"],
+            "Query": ["google", "query"],
+            "Ask_Time": ["tell time", "tell the time", "what is the time",
+                         "what's the time", "time"],
+            "Weather": ["what's the weather like", "weather"],
+            "Reminder_A": ["add a reminder"],
+            "Reminder_C": ["check a reminder"],
+            "Reminder_D": ["delete a reminder"],
+            "Music_Playing": [Play]
 
     Reply with ONLY the intent label, nothing else.
     If unsure or it is a general question, reply: LLM
@@ -33,7 +57,7 @@ EXTRACT_PROMPTS = {
     "reminder":         "Extract the time and reminder content from this phrase as JSON with keys time and note. Reply with nothing else. Phrase: ",
     "volume":           "Extract only the volume percentage or direction up or down from this phrase. Reply with nothing else. Phrase: ",
     "weather":          "Extract only the city or location from this phrase, if none return an empty string. Reply with nothing else. Phrase: ",
-    "music":            "Extract only the song or/and artist name from this phrase. Reply with nothing else. Phrase: ",
+    "music":            "Extract only the song and artist name from this phrase. Reply with nothing else. Phrase: ",
 }
 
 def _call(messages, max_tokens=300):
