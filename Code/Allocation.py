@@ -51,11 +51,11 @@ def Nyra():
     match Token:
         # Web Scraping
         case "Google":
-            say(Google_query(LLM.Extract("google", Phrase)))
+            Google_query(LLM.Extract("google", Phrase))
             return
 
         # Power Control
-        case "PC_Off":
+        case "Power_Off":
             Power_Control.Power_Control(LLM.Extract("power_control", Phrase))
             return
 
@@ -109,13 +109,13 @@ def Nyra():
             Music.Default_Playlist()
 
         # Time Telling
-        case "Time":
+        case "Ask_Time":
             TheTime()
             return
 
         # Weather
         case "Weather":
-            say(Weather._Run(LLM.Extract("weather", Phrase)))
+            Weather._Run(LLM.Extract("weather", Phrase))
             return
 
         # Calculator

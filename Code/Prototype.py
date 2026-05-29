@@ -9,6 +9,7 @@ import pvporcupine
 import Reminder
 import json
 import Allocation
+import Music
 
 #Media Control
 speakers = AudioUtilities.GetSpeakers()
@@ -78,7 +79,7 @@ def Main_System():
     )
     recoder = PvRecorder(device_index=-1, frame_length=porcupine.frame_length)
 
-    #Informs the user that the program is fully ready
+    Music.Live_Update_Playlist()
     Core.say(f"Welcome {Username}")
 
     recoder.start()
@@ -89,7 +90,8 @@ def Main_System():
         #Reads for hotword specifically
             keyword_index = porcupine.process(recoder.read())
             #If found it would enable the speech to text mode ready for commands
-            if keyword_index >= 0:
+            if True:
+            #if keyword_index >= 0:
                 Core.say("What's Up")
                 Allocation.Nyra()
     except Exception as e:

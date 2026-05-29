@@ -53,6 +53,8 @@ pygame.mixer.init()
 _tts_loop = asyncio.new_event_loop()
 
 def say(text: str):
+    print(text)
+    return
     if not text:
         return
     try:
@@ -85,6 +87,7 @@ def _rms(chunk_bytes: bytes) -> float:
     return float(np.sqrt(np.mean(samples ** 2))) if len(samples) else 0.0
 
 def Voice_Input():
+    return input("Input: ")
     frames = []
     silent_chunks = 0
     chunks_per_sec = _SAMPLE_RATE / _CHUNK

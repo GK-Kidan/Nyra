@@ -10,11 +10,13 @@ SYSTEM_PROMPT = """You are Nyra, a personal AI assistant. You are helpful, conci
 You are running on a Windows PC and integrated with the user's system.
 You can control timers, reminders, music, volume, notes, the weather, serve as a calculator, google stuff, Turn off the system.
 Keep responses short — you are being converted to speech, so avoid bullet points,
-markdown, or long lists. Respond in plain conversational sentences. """
+markdown, or long lists. Respond in plain conversational sentences. 
+
+Keep away from following a reply with additional offers to help"""
 
 INTENT_PROMPT = """You are classifying a voice command into one of these intents:
     Google, Timer, Get_Timers, Mute, Volume_Control, Notes_Add, Notes_Check, Notes_Delete, Pause, Next_Song,
-    Prev_Song, Repeat_Song, Music_Playing, PC_Off, Time, Weather, Calculator,
+    Prev_Song, Repeat_Song, Music_Playing, Power_Off, Time, Weather, Calculator,
     Reminder_Check, Reminder_Add, Reminder_Delete, UI_Navigation
 
     Use the following data set to aid you, but do not limit it to just this:
@@ -47,6 +49,7 @@ INTENT_PROMPT = """You are classifying a voice command into one of these intents
     Command: """
 
 EXTRACT_PROMPTS = {
+    "reminder_name":    "Extract only the reminder name or label from this phrase, or return an empty string if none. Reply with nothing else. Phrase: ",
     "notes_header":     "Extract only the header or name or title  of the note. Reply with nothing else. Phrase:",
     "notes_content":    "Extract only the content of the note. Reply with nothing else. Phrase:",
     "UI_Nav":           "Extract only the application name. Reply with nothing else. Phrase: ",
@@ -54,7 +57,21 @@ EXTRACT_PROMPTS = {
     "google":           "Extract only the user specified question. Reply with nothing else. Phrase: ",
     "calculator":       "Extract only the mathematical expression from this phrase as plain numbers and operators, spacing between numbers and operators by a single space. Reply with nothing else. Phrase: ",
     "timer":            "Extract only the time duration from this phrase, for example 10 minutes or 2 hours 30 seconds. Reply with nothing else. Phrase: ",
-    "reminder":         "Extract the time and reminder content from this phrase as JSON with keys time and note. Reply with nothing else. Phrase: ",
+    "reminder":         (
+                        "You are extracting structured data from a voice command. "
+                        "Return ONLY a JSON object with exactly these four keys:\n"
+                        "  time     : the time or duration string (e.g. 'in 5 minutes', 'at 3pm tomorrow'), or null\n"
+                        "  note     : ONLY the core task or thing to be reminded about (e.g. 'meeting', 'take medication'), or null\n"
+                        "  name     : a label for the reminder if the user explicitly names it (e.g. 'call it potatoes'), or null\n"
+                        "  interval : how often to repeat if the user says so (e.g. 'every hour'), or null\n\n"
+                        "Rules:\n"
+                        "  - note must be SHORT — the task only, not the full sentence\n"
+                        "  - Do NOT put the whole phrase in note\n"
+                        "  - Do NOT include time, name, or interval wording inside note\n"
+                        "  - If the user says 'no intervals' or 'no name', set those fields to null\n"
+                        "  - Reply with ONLY the JSON, no explanation, no markdown\n\n"
+                        "Phrase: "
+                        ),
     "volume":           "Extract only the volume percentage or direction up or down from this phrase. Reply with nothing else. Phrase: ",
     "weather":          "Extract only the city or location from this phrase, if none return an empty string. Reply with nothing else. Phrase: ",
     "music":            "Extract only the song and artist name from this phrase. Reply with nothing else. Phrase: ",

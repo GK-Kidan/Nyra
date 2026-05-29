@@ -4,339 +4,403 @@ import calendar
 import datetime
 import time
 import re
-import Filter_Set
+
+import Language_Model as LLM
 
 from Backbone import say, Voice_Input
 from threading import Thread
 
-import Language_Model as LLM
-
 Reminders_JSON = "./Files/Reminders_Data.json"
 
-#Reminder
-##Using the data the user gave from the transcript, finds and extracts the user's time data
-def Reminder_Extract(Data):
-    today = datetime.datetime.now()
-    Extract = [today.day,today.month,today.year,0,0]
-    I = Data
-
-    #Checks for seconds
-    s = re.search(r'(\d+)\s*(day|days)',I)
-    if s:
-        Extract[0] = int(s.group(1))
-
-    #Checks for seconds
-    s = re.search(r'(\d+)\s*(month|months)',I)
-    if s:
-        Extract[1] = int(s.group(1))
-
-    #Checks for seconds
-    s = re.search(r'(\d+)\s*(year|years)',I)
-    if s:
-        Extract[2] = int(s.group(1))
-
-    #Checks for hours
-    h = re.search(r'(\d+)\s*(hour|hours|hr|hrs|h)',I)
-    if h:
-        Extract[3] = int(h.group(1))
-
-    #Checks for minutes
-    m = re.search(r'(\d+)\s*(minute|minutes|mins|min|m)',I)
-    if m:
-        Extract[4] = int(m.group(1))
-
-    return Extract
-
-##This is the initial stage the user is sent to
-def _Run(Key):
-    #Using the token from the tokenised data the user would be sent to add a reminder and then further asked for more data.
-    if Key == "Add":
-        say("Sure, at what time")
-        Time = Reminder_Extract(Filter_Set._filter("_reminder",Voice_Input()))
-        say("What do you want me to remind you")
-        Note = Voice_Input()
-        say("Would you like it at certain intervals?")
-        Intervals = Voice_Input()
-        if Intervals is (None or "no" or "nah"):
-            Intervals = None
-        else:
-            Intervals = Reminder_Extract(Filter_Set._filter("_reminder",(Intervals)))
-        say("Would you like to name it?")
-        Name = Voice_Input()
-        if Name is (None or "no" or "nah"):
-            Name = None
-
-        add_reminder(Time,Note,Intervals,Name)
-
-    #Using the token from the tokenised data the user would be sent to check a reminder and asked for more data
-    elif Key == "Check":
-        say("Sure, do you have the reminder's name?")
-        Validation = Voice_Input()
-        if Validation is ("no" or "nah" or None):
-            say("No worries, I can show you all your current reminders")
-            check_reminder()
-        else:
-            say("Great, what is the name")
-            check_reminder(Voice_Input())
-
-    #Using the token from the tokenised data the user would be sent to delete a reminder and asked for more data
-    elif Key == "Delete":
-        Data = None
-        say("Sure, how would you like to identify the reminder, Content, Time or Name?")
-        Info = Filter_Set._filter("_reminder",(Voice_Input().lower()))
-
-        #Using the data from user content it then checks the user chose a valid option
-        if Info != None:
-            say("Sure, what is it")
-            Data = Voice_Input()
-        else:
-            say("sorry, but that is not a valid option")
-            return
-
-        #if they did choose a valid option they are then sent to this next stage
-        match Info:
-            case "content":
-                delete_reminder(note=Data)
-            case "time":
-                Data = Reminder_Extract(Filter_Set._filter("_reminder",(Data)))
-                delete_reminder(note=Data)
-            case "name":
-                delete_reminder(note=Data)
-
-##Converts the time data into a human understandable format.
-def Translate(Code, Data):
-    if Code == "_time":
-        Day = str(Data[0])
-        Month = calendar.month_name[Data[1]]
-        Year = str(Data[2])
-        Hour = str(Data[3])
-        Minute = str(Data[4])
-        return f"{Day} {Month} {Year} at {Hour} {Minute}"
-    return ""
-
-##Adds a reminder in json form to the json file
-def add_reminder(time, note, intervals,_name):
-    #Checks if there is an existing file and if so uses it
-    tomorrow = datetime.datetime.now() + datetime.timedelta(1)
-    if os.path.exists(Reminders_JSON):
-        with open(Reminders_JSON, "r") as f:
-            try:
-                reminders = json.load(f)
-            except json.JSONDecodeError:
-                reminders = {}
-    else:
-        reminders = {}
-
-    #Default time and intervals settings
-    if time is None:
-        time = [tomorrow.day, tomorrow.month, tomorrow.year, 12, 0]
-    if intervals is None:
-        intervals = [0, 0, 0, 1, 0]
-
-    #Auto generate new name
-    existing_numbers = [
-        int(k.replace("Number", "")) for k in reminders.keys() if k.startswith("Number")
-    ]
-    next_number = max(existing_numbers, default=0) + 1
-    name = f"Number{next_number}"
-
-    if _name is None:
-        _name = name
-
-    reminders[name] = {
-        "_name": _name,
-        "_time": time,
-        "_note": note,
-        "_intervals": intervals
-    }
-
-    with open(Reminders_JSON, "w") as f:
-        json.dump(reminders, f, indent=4)
-
-    updating(intervals, time, name, note)
-
-##Adds a reminder in json form to the json file
-def delete_reminder(time=None, note=None, name=None, Pass=False):
-    #Checks if the file still exists and if so it proceeds.
+def Load_Reminders():
     if not os.path.exists(Reminders_JSON):
-        say("No reminders found.")
-        return
-
+        return {}
     with open(Reminders_JSON, "r") as f:
-        File = json.load(f)
+        try:
+            return json.load(f)
+        except json.JSONDecodeError:
+            return {}
 
-    deleted = False
+def Save_Reminders(data):
+    with open(Reminders_JSON, "w") as f:
+        json.dump(data, f, indent=4)
 
-    #An autopass that without further verification auto deletes a verified file
-    if Pass == False:
-        pass
-    else:
-        File.pop(name)
-        with open(Reminders_JSON, "w") as f:
-            json.dump(File, f, indent=4)
-        return
+def Declined(response):
+    return response in (None, "", "no", "nah", "nope", "none", "number it")
 
-    #Function used when deleting a file and goes through user verification to ensure the correct file is deleted.
-    def try_delete(key):
-        say(f"Is this your reminder? '{File[key]['_note']}'")
-        user_input = input("Input: ").lower()
-        if user_input == "yes":
-            File.pop(key)
-            say(f"Deleted reminder {key}.")
-            return True
+def Translate(data):
+    day   = str(data[2])
+    month = calendar.month_name[data[1]]
+    year  = str(data[0])
+    hour  = str(data[3]).zfill(2)
+    mins  = str(data[4]).zfill(2)
+    return f"{day} {month} {year} at {hour} {mins}"
 
-        else:
-            say("Deletion canceled.")
-            return False
 
-    #Checks if a name is given and if so it then tries to find it
-    if name is not None and name in File:
-        deleted = try_delete(name)
-
-    #Iterates through json for any reminders with the same time
-    elif time is not None:
-        found_key = None
-        for k, v in File.items():
-            if v["_time"] == time:
-                found_key = k
-                break
-        if found_key:
-            deleted = try_delete(found_key)
-        else:
-            say("No reminder found with that time.")
-
-    #Iterates through json for any reminders with similar content
-    elif note is not None:
-        max_match = 0
-        best_key = None
-        #Closest match algorithm that finds the note with the closest word match
-        for k, v in File.items():
-            match_count = sum(c in v["_note"].lower() for c in note.lower())
-            if match_count > max_match:
-                max_match = match_count
-                best_key = k
-        if best_key:
-            deleted = try_delete(best_key)
-        else:
-            say("No reminder found with that note.")
-
-    else:
-        say("Specify at least one parameter to delete a reminder.")
-
-    #Once deleted it saves the file.
-    if deleted:
-        with open(Reminders_JSON, "w") as f:
-            json.dump(File, f, indent=4)
-
-##Alerts user at the specified interval or at the final reminder time
-def Alert(name, Final):
-    Data = check_reminder(name)
-    if Final:
-        say(f"Final Reminder: {Data}")
-    else:
-        say(f"Don't Forget: {Data}")
-
-##A function that using data the user has given them finds a specified file and brings it up.
-def check_reminder(Name=None):
-    if not os.path.exists(Reminders_JSON):
+def Reminder_Extract(phrase):
+    if not phrase:
         return None
 
-    with open(Reminders_JSON, "r") as f:
-        File = json.load(f)
+    I     = phrase.lower().strip()
+    today = datetime.datetime.now()
 
-    #The code that goes onto check and say all reminders if the user hasn't specified a name
-    if Name is None:
-        say("You have the following reminders:")
-        for i in File:
-            Data = File[i]["_time"]
-            Time = Translate("_time", Data)
-            Note = File[i]["_note"]
-            say(f"for {Time}, you have to {Note}")
-    #The code if given a name then tries to find the reminder and then returns the reminder or an error
+    # Absolute or Relative
+    absolute_signal = re.search(
+        r'\bat\b|\bon\b|\d{1,2}\s*(am|pm)|\d{1,2}:\d{2}', I
+    )
+
+    # Absolute
+    if absolute_signal:
+        result = [today.year, today.month, today.day, today.hour, today.minute]
+
+        # Day of month: "on the 20th", "on 5"
+        d = re.search(r'\bon\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?', I)
+        if d:
+            result[2] = int(d.group(1))
+
+        # Month by name: "in January", "on March 5th"
+        month_map = {
+            "january": 1, "february": 2, "march": 3,    "april": 4,
+            "may": 5,     "june": 6,     "july": 7,     "august": 8,
+            "september": 9, "october": 10, "november": 11, "december": 12
+        }
+        mo = re.search(
+            r'(january|february|march|april|may|june|july|august|'
+            r'september|october|november|december)', I
+        )
+        if mo:
+            result[1] = month_map[mo.group(1)]
+
+        # Explicit year: "in 2027"
+        yr = re.search(r'\b(20\d{2})\b', I)
+        if yr:
+            result[0] = int(yr.group(1))
+
+        # Clock time: "at 3pm", "at 14:30", "at 9 30"
+        clock = re.search(r'at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?', I)
+        if clock:
+            hour   = int(clock.group(1))
+            minute = int(clock.group(2)) if clock.group(2) else 0
+            period = clock.group(3)
+            if period == "pm" and hour != 12:
+                hour += 12
+            elif period == "am" and hour == 12:
+                hour = 0
+            result[3] = hour
+            result[4] = minute
+
+        # If the resolved time is already in the past and no explicit date was
+        # given, push it to the same time tomorrow
+        target = datetime.datetime(result[0], result[1], result[2], result[3], result[4])
+        if target <= today and not d and not mo:
+            target   += datetime.timedelta(days=1)
+            result[0]  = target.year
+            result[1]  = target.month
+            result[2]  = target.day
+
+        return result
+
     else:
-        try:
-            for i in File:
-                if i == Name:
-                    Time = File[i]["_time"]
-                    Data = File[i]["_data"]
-                    say(f"for {Time}, you have the reminder {Name}, to {Data}")
-                    File.close()
-                    return
-            return
-        except:
-            say(f"Sorry, but the reminder {Name} has not been found.")
-            return File.get(Name, {}).get("_note", None)
+        # Relative
+        delta_years   = 0
+        delta_months  = 0
+        delta_days    = 0
+        delta_hours   = 0
+        delta_minutes = 0
 
-#The code checks at a set amount of time and alerts the user accordingly
-def countdown(interval_seconds, total_seconds, name):
-    #Checks if the time is surpassed or is 0 and alerts the user accordingly then deletes the reminder automatically
+        yr = re.search(r'(\d+)\s*(year|years)', I)
+        if yr:
+            delta_years = int(yr.group(1))
+
+        mo = re.search(r'(\d+)\s*(month|months)', I)
+        if mo:
+            delta_months = int(mo.group(1))
+
+        d = re.search(r'(\d+)\s*(day|days)', I)
+        if d:
+            delta_days = int(d.group(1))
+
+        h = re.search(r'(\d+)\s*(hour|hours|hr|hrs)', I)
+        if h:
+            delta_hours = int(h.group(1))
+
+        m = re.search(r'(\d+)\s*(minute|minutes|mins|min)', I)
+        if m:
+            delta_minutes = int(m.group(1))
+
+        target = today + datetime.timedelta(
+            days    = delta_days + delta_months * 30 + delta_years * 365,
+            hours   = delta_hours,
+            minutes = delta_minutes
+        )
+
+        return [target.year, target.month, target.day, target.hour, target.minute]
+
+def Parse_Reminder(Raw_Data):
+    try:
+        clean = re.sub(r"```json|```", "", Raw_Data).strip()
+        data  = json.loads(clean)
+        return {
+            "time":     data.get("time"),
+            "note":     data.get("note"),
+            "name":     data.get("name"),
+            "interval": data.get("interval")
+        }
+    except (json.JSONDecodeError, AttributeError):
+        return {"time": None, "note": None, "name": None, "interval": None}
+
+def _Run(Key, Phrase=""):
+    match Key:
+
+        # Add
+        case "Add":
+            fields = {"time": None, "note": None, "name": None, "interval": None}
+
+            if Phrase.strip():
+                raw    = LLM.Extract("reminder", Phrase)
+                print(raw)
+                fields = Parse_Reminder(raw)
+
+            if not fields["time"]:
+                say("Sure, at what time?")
+                fields["time"] = Voice_Input()
+
+            if not fields["note"]:
+                say("What should I remind you about?")
+                fields["note"] = Voice_Input()
+
+            if not fields["name"]:
+                say("Would you like to give it a name, or should I just number it?")
+                response = Voice_Input()
+                fields["name"] = None if Declined(response) else response
+
+            if not fields["interval"]:
+                say("Should I repeat this at any interval, for example every hour?")
+                response = Voice_Input()
+                fields["interval"] = None if Declined(response) else response
+
+            parsed_time     = Reminder_Extract(fields["time"])
+            parsed_interval = Reminder_Extract(fields["interval"]) if fields["interval"] else None
+
+            add_reminder(parsed_time, fields["note"], parsed_interval, fields["name"])
+            say(f"Got it, I'll remind you to {fields['note']}")
+
+        # Check
+        case "Check":
+            # Try to pull a name directly from the phrase first
+            name_hint = LLM.Extract("reminder_name", Phrase).strip() if Phrase.strip() else ""
+
+            if name_hint and not Declined(name_hint):
+                check_reminder(name_hint)
+            else:
+                say("Do you have the reminder's name?")
+                response = Voice_Input()
+                if Declined(response):
+                    say("No worries, here are all your reminders.")
+                    check_reminder()
+                else:
+                    check_reminder(response)
+
+        # Delete
+        case "Delete":
+            say("How would you like to find it — by name, content, or time?")
+            method = Voice_Input()
+
+            if not method:
+                say("Sorry, I didn't catch that.")
+                return
+
+            method = method.lower().strip()
+            say("Sure, what is it?")
+            data = Voice_Input()
+
+            match method:
+                case "name":
+                    delete_reminder(name=data)
+                case "content":
+                    delete_reminder(note=data)
+                case "time":
+                    parsed = Reminder_Extract(data)
+                    delete_reminder(time=parsed)
+                case _:
+                    say("Sorry, I can only search by name, content, or time.")
+
+
+# Add
+def add_reminder(end_time, note, intervals, custom_name):
+    reminders = Load_Reminders()
+
+    # Default end time: tomorrow at noon
+    if end_time is None:
+        tomorrow  = datetime.datetime.now() + datetime.timedelta(days=1)
+        end_time  = [tomorrow.year, tomorrow.month, tomorrow.day, 12, 0]
+
+    # Default interval: no repeat (0s means fire once)
+    if intervals is None:
+        intervals = [0, 0, 0, 0, 0]
+
+    existing = [
+        int(k.replace("Number", ""))
+        for k in reminders if k.startswith("Number") and k[6:].isdigit()
+    ]
+    key  = f"Number{max(existing, default=0) + 1}"
+    name = custom_name if custom_name else key
+
+    reminders[key] = {
+        "_name":      name,
+        "_time":      end_time,   # [year, month, day, hour, minute]
+        "_note":      note,
+        "_intervals": intervals  
+    }
+
+    Save_Reminders(reminders)
+    _start_countdown(intervals, end_time, key, note)
+
+def delete_reminder(time=None, note=None, name=None, Pass=False):
+    reminders = Load_Reminders()
+    if not reminders:
+        say("You have no reminders saved.")
+        return
+
+    if Pass:
+        if name and name in reminders:
+            reminders.pop(name)
+            Save_Reminders(reminders)
+        return
+
+    def confirm_and_delete(key):
+        say(f"Is this it? {reminders[key]['_note']}")
+        if Voice_Input() in ("yes", "yeah", "yep"):
+            reminders.pop(key)
+            Save_Reminders(reminders)
+            say("Done, reminder deleted.")
+        else:
+            say("No problem, leaving it as is.")
+
+    if name:
+        if name in reminders:
+            confirm_and_delete(name)
+            return
+        for k, v in reminders.items():
+            if v.get("_name", "").lower() == name.lower():
+                confirm_and_delete(k)
+                return
+        say("I couldn't find a reminder with that name.")
+
+    elif time:
+        for k, v in reminders.items():
+            if v["_time"] == time:
+                confirm_and_delete(k)
+                return
+        say("I couldn't find a reminder at that time.")
+
+    elif note:
+        best_key   = None
+        best_score = 0
+        note_words = set(note.lower().split())
+        for k, v in reminders.items():
+            stored_words = set(v["_note"].lower().split())
+            score        = len(note_words & stored_words)
+            if score > best_score:
+                best_score = score
+                best_key   = k
+        if best_key:
+            confirm_and_delete(best_key)
+        else:
+            say("I couldn't find a reminder matching that description.")
+
+    else:
+        say("Please give me a name, time, or some content to search by.")
+
+
+def check_reminder(name=None):
+    reminders = Load_Reminders()
+
+    if not reminders:
+        say("You have no reminders saved.")
+        return None
+
+    if name is None:
+        say(f"You have {len(reminders)} reminder{'s' if len(reminders) != 1 else ''}.")
+        for k, v in reminders.items():
+            spoken_time = Translate(v["_time"])
+            say(f"On {spoken_time}, {v['_note']}")
+        return
+
+    # Search by storage key or by _name field
+    match = None
+    for k, v in reminders.items():
+        if k.lower() == name.lower() or v.get("_name", "").lower() == name.lower():
+            match = v
+            break
+
+    if match:
+        spoken_time = Translate(match["_time"])
+        say(f"On {spoken_time}, {match['_note']}")
+        return match["_note"]
+    else:
+        say(f"I couldn't find a reminder called {name}.")
+        return None
+
+def _alert(name, final):
+    reminders = Load_Reminders()
+    note      = reminders.get(name, {}).get("_note", "something")
+    if final:
+        say(f"Reminder: {note}")
+    else:
+        say(f"Don't forget: {note}")
+
+def _countdown(interval_seconds, total_seconds, name):
     if total_seconds <= 0:
-        Alert(name, True)
+        _alert(name, True)
         delete_reminder(name=name, Pass=True)
         return
 
-    #Converts the interval into seconds
     if interval_seconds <= 0:
-        interval_seconds = min(total_seconds, 60)
-
-    #Checks how much time is remaining, and sets the reminder to sleep in a separate thread
-    remaining = total_seconds
-    while remaining > 0:
-        wait_time = (interval_seconds)
-        if remaining < interval_seconds:
-            wait_time = remaining
-        time.sleep(wait_time)
-        remaining -= wait_time
-        #Alerts as an interval alert instead of a final alert
-        if remaining > 0:
-            Alert(name, False)
-        #Alerts as a final alert and auto deletes the program
-        else:
-            Alert(name, True)
-            Alert(name, True)
-            Alert(name, True)
-            delete_reminder(name=name, Pass=True)
-
-#This program works by initialising a reminder into a separate thread so it doesn't affect with the main thread
-def updating(intervals, endtime, name, data):
-    today = datetime.datetime.now()
-    Today = datetime.datetime(today.year, today.month, today.day, today.hour, today.minute)
-    Endday = datetime.datetime(int(endtime[2]), int(endtime[1]), int(endtime[0]), int(endtime[3]), int(endtime[4])) #[Year, Month, Day, Hour, Minute]
-
-    #Sets the amount of time needed into a detetime format and calculates the total seconds needed
-    total_seconds = (Endday - Today).total_seconds()
-    interval_days = int(intervals[0])
-    interval_months = int(intervals[1])
-    interval_years = int(intervals[2])
-    interval_hours = int(intervals[3])
-    interval_minutes = int(intervals[4])
-
-    interval_seconds = (
-        interval_years * 31536000 +
-        interval_months * 2419200 +
-        interval_days * 86400 +
-        interval_hours * 3600 +
-        interval_minutes * 60
-    )
-
-    #Sets a reminder into a separate thread
-    t = Thread(target=countdown, args=(interval_seconds, total_seconds, name))
-    t.start()
-
-#Start up every reminder removed from
-def quick_start():
-    if not os.path.exists(Reminders_JSON):
-        say("No reminders found.")
+        time.sleep(max(total_seconds, 0))
+        _alert(name, True)
+        delete_reminder(name=name, Pass=True)
         return
 
-    with open(Reminders_JSON, "r") as f:
-        File = json.load(f)
+    remaining = total_seconds
+    while remaining > 0:
+        wait = min(interval_seconds, remaining)
+        time.sleep(wait)
+        remaining -= wait
 
-    print(File)
-    #Iterates through the contents of each saved reminder within the json, and sends them to start updating
-    for i in File:
-        Data = File[i]["_intervals"]
-        Time = File[i]["_time"]
-        Note = File[i]["_note"]
-        Name = i
-        updating(Data,Time,Name,Note)
+        if remaining > 0:
+            _alert(name, False)
+        else:
+            for _ in range(3):
+                _alert(name, True)
+            delete_reminder(name=name, Pass=True)
+
+
+def _start_countdown(intervals, end_time, name, note):
+    now    = datetime.datetime.now().replace(second=0, microsecond=0)
+    target = datetime.datetime(
+        int(end_time[0]), int(end_time[1]), int(end_time[2]),
+        int(end_time[3]), int(end_time[4])
+    )
+
+    total_seconds = max((target - now).total_seconds(), 0)
+
+    interval_seconds = (
+        int(intervals[0]) * 31536000 +  
+        int(intervals[1]) * 2592000  +   
+        int(intervals[2]) * 86400    +   
+        int(intervals[3]) * 3600     +   
+        int(intervals[4]) * 60           
+    )
+
+    t = Thread(target=_countdown, args=(interval_seconds, total_seconds, name), daemon=True)
+    t.start()
+
+def quick_start():
+    reminders = Load_Reminders()
+
+    if not reminders:
+        return
+    
+    for key, v in reminders.items():
+        _start_countdown(v["_intervals"], v["_time"], key, v["_note"])

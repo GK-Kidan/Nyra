@@ -2,12 +2,20 @@ import yt_dlp
 import pygame
 import threading
 import glob
-import time
+import json
 import os
 import subprocess
 import ctypes
+import numpy
 
 from Backbone import say
+
+Saved_Profiles = {
+    "White Girl Music": "https://www.youtube.com/playlist?list=PLPWllAhlkW2U29GK1Bo0u1Py-tgRbhFrl",
+    "Fighting Demons/ Gym Playlist": "https://youtube.com/playlist?list=PLPWllAhlkW2X3mU7BrtU3BMfQLUeCDtCw&si=hN6BmaIlY2gHgtcM",
+    "Japan/ Eve Playlist": "https://youtube.com/playlist?list=PLPWllAhlkW2UN1yhi4PeI5mWSI9Yp5JBx&si=hhQRqPzm9EDqxUZg",
+    "Indie/ Malcolm Todd Playlist/ Yearner Playlist": "https://youtube.com/playlist?list=PLPWllAhlkW2WUZCnsagZwkK9E53FWlluy&si=A8Yi2y0jVeSvdywP",
+}
 
 Queue          = []
 Played        = []
@@ -19,18 +27,15 @@ _skip_flag      = threading.Event()
 Queue_lock     = threading.Lock()
 Music_Player  = None
 _ffplay_proc    = None
+_active_backend = None 
 
+File = "./Files/Music_Playlist.json"
+Playlists = None
 
-Main_Playlist = [
-    "Mac by malcolm todd",
-    "Aiaia",
-    "roommates by malcolm todd",
-    "Art house by malcolm todd",
-    "lovebird by malcolm todd",
-    "Accutane by malcolm todd",
-    "Bounce by rema",
-    "kilby girl by backseat lovers"
-]
+with open(File, "r+") as f:
+    x = f.read()
+    Playlists = json.loads(x)
+
 
 def Clean_Plate():
     for f in glob.glob("current_song.*"):
@@ -61,19 +66,17 @@ def Download(search):
         return None, None
 
 def _suspend_process(proc):
-    kernel32 = ctypes.windll.kernel32
-    handle = kernel32.OpenProcess(0x1F0FFF, False, proc.pid)
-    kernel32.SuspendThread(handle)
-    kernel32.CloseHandle(handle)
+    handle = ctypes.windll.kernel32.OpenProcess(0x1F0FFF, False, proc.pid)
+    ctypes.windll.ntdll.NtSuspendProcess(handle)
+    ctypes.windll.kernel32.CloseHandle(handle)
 
 def _resume_process(proc):
-    kernel32 = ctypes.windll.kernel32
-    handle = kernel32.OpenProcess(0x1F0FFF, False, proc.pid)
-    kernel32.ResumeThread(handle)
-    kernel32.CloseHandle(handle)
+    handle = ctypes.windll.kernel32.OpenProcess(0x1F0FFF, False, proc.pid)
+    ctypes.windll.ntdll.NtResumeProcess(handle)
+    ctypes.windll.kernel32.CloseHandle(handle)
 
 def _play_file(filepath):
-    global _ffplay_proc
+    global _ffplay_proc, _active_backend
 
     _skip_flag.clear()
 
@@ -84,6 +87,7 @@ def _play_file(filepath):
 
         pygame.mixer.music.load(filepath)
         pygame.mixer.music.play()
+        _active_backend = "pygame"   # ← mark which backend is live
 
         while True:
             if _stop_flag.is_set() or _skip_flag.is_set():
@@ -93,9 +97,11 @@ def _play_file(filepath):
                 return
             pygame.time.Clock().tick(10)
 
-    except :
+    except:
         pass
 
+    # pygame failed — fall back to ffplay
+    _active_backend = "ffplay"   
     _ffplay_proc = subprocess.Popen(
         ['ffplay', '-nodisp', '-autoexit', '-loglevel', 'quiet', filepath],
         stdout=subprocess.DEVNULL,
@@ -175,23 +181,20 @@ def Play_Playlist(searches: list):
 def Pause():
     global _paused
     if not _paused:
-        if pygame.mixer.get_init():
+        if _active_backend == "pygame":
             pygame.mixer.music.pause()
-        elif _ffplay_proc:
+        elif _active_backend == "ffplay" and _ffplay_proc:
             _suspend_process(_ffplay_proc)
         _paused = True
-        say("Paused")
-
 
 def Resume():
     global _paused
     if _paused:
-        if pygame.mixer.get_init():
+        if _active_backend == "pygame":
             pygame.mixer.music.unpause()
-        elif _ffplay_proc:
+        elif _active_backend == "ffplay" and _ffplay_proc:
             _resume_process(_ffplay_proc)
         _paused = False
-        say("Resuming")
 
 def Skip():
     global _paused
@@ -235,5 +238,27 @@ def ShowQueue():
             return []
         return list(Queue)
 
-def Deafult_Playlist():
-    Play_Playlist(Main_Playlist)
+
+def Extract_Data(playlist_url):
+    ydl_opts = {
+        'quiet': True,
+        'extract_flat': True, 
+    }
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        result = ydl.extract_info(playlist_url, download=False)
+        Songs = numpy.array([f"Song-{entry['title']}" for entry in result['entries']])
+        numpy.random.shuffle(Songs)
+        return numpy.array(Songs).tolist()
+
+def Live_Update_Playlist():
+    with open(File, "r+") as f:
+        x = f.read()
+        Playlists = json.loads(x)   
+        Playlists_Keys = Playlists.keys()
+        Profiles_Keys = Saved_Profiles.keys()
+
+        for i in Playlists_Keys:
+            Playlists[i] = Extract_Data(Saved_Profiles[i])
+
+        with open(File, "w+") as f:
+            json.dump(Playlists, f, indent=2)

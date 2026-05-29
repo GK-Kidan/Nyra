@@ -45,23 +45,27 @@ def countdown(End_Time):
 
 # Adds a new timer
 def add_timer(Input):
-    End_Time = int(Time_Extract(Filter_Set._filter(Key="_timer",Code=Input)))
+    End_Time = int(Time_Extract(Input))
+    print(End_Time)
     Initilise(End_Time)
+    print("Shutdown In Place")
     return(End_Time)
-
 
 # Starts a new time and gives it its ID
 def Initilise(End_Time):
-    t = threading.Thread(target=countdown, args=(End_Time))
+    t = threading.Thread(target=countdown, args=(End_Time,), daemon=True)
     t.start()
+    t.join()
 
 #Processing Control, chooses between time and direct turn off
 def Power_Control(Phrase=None):
     #Checks if there is a time request with the command
     try:
-        if ("hours"|"hour"|"minute"|"minutes"|"second"|"seconds") in Phrase.lower():
-            Time = add_timer(Phrase)
-            say(f"added a power off function for {Time} seconds from now")
+        print(Phrase)
+        for i in ["hours", "hour", "minute", "minutes", "second", "seconds"]:
+            if i in Phrase.lower().split():
+                Time = add_timer(Phrase)
+                say(f"added a power off function for {Time} seconds from now")
         #If none it will directly turn off the computer
     except:
             Power_PC_Off()
