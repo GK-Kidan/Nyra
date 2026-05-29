@@ -16,7 +16,7 @@ Keep away from following a reply with additional offers to help"""
 
 INTENT_PROMPT = """You are classifying a voice command into one of these intents:
     Google, Timer, Get_Timers, Mute, Volume_Control, Notes_Add, Notes_Check, Notes_Delete, Pause, Next_Song,
-    Prev_Song, Repeat_Song, Music_Playing, Power_Off, Time, Weather, Calculator,
+    Prev_Song, Repeat_Song, Music_Playing, Playlist, Power_Off, Time, Weather, Calculator,
     Reminder_Check, Reminder_Add, Reminder_Delete, UI_Navigation
 
     Use the following data set to aid you, but do not limit it to just this:
@@ -41,7 +41,8 @@ INTENT_PROMPT = """You are classifying a voice command into one of these intents
             "Reminder_A": ["add a reminder"],
             "Reminder_C": ["check a reminder"],
             "Reminder_D": ["delete a reminder"],
-            "Music_Playing": [Play]
+            "Music_Playing": ["play", "put on"],
+            "Playlist": ["playlist", "put on a playlist", "play my", "shuffle", "play the", "put on the"]
 
     Reply with ONLY the intent label, nothing else.
     If unsure or it is a general question, reply: LLM
@@ -75,6 +76,15 @@ EXTRACT_PROMPTS = {
     "volume":           "Extract only the volume percentage or direction up or down from this phrase. Reply with nothing else. Phrase: ",
     "weather":          "Extract only the city or location from this phrase, if none return an empty string. Reply with nothing else. Phrase: ",
     "music":            "Extract only the song and artist name from this phrase. Reply with nothing else. Phrase: ",
+    "playlist":         (
+                        "The user wants to play one of these playlists:\n"
+                        "  - White Girl Music\n"
+                        "  - Fighting Demons/ Gym Playlist\n"
+                        "  - Japan/ Eve Playlist\n"
+                        "  - Indie/ Malcolm Todd Playlist/ Yearner Playlist\n\n"
+                        "Based on what the user says, reply with ONLY the exact playlist name from the list above that best matches. "
+                        "Nothing else, no explanation. Phrase: "
+                        ),
 }
 
 def _call(messages, max_tokens=300):
@@ -123,5 +133,3 @@ def Extract(Task, Phrase):
 def Clear_History():
     global _history
     _history = []
-
-

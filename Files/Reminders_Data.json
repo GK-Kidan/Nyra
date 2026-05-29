@@ -16,23 +16,8 @@
             0,
             0
         ]
-    },
-    "Number2": {
-        "_name": "no ",
-        "_time": [
-            2026,
-            5,
-            17,
-            21,
-            6
-        ],
-        "_note": "Add a reminder for a meeting, name it potatoes, no intervals",
-        "_intervals": [
-            0,
-            0,
-            0,
-            0,
-            0
+    }
+}      0
         ]
     }
 }

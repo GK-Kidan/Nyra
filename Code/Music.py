@@ -262,3 +262,36 @@ def Live_Update_Playlist():
 
         with open(File, "w+") as f:
             json.dump(Playlists, f, indent=2)
+
+def Play_Named_Playlist(playlist_name):
+    """Play a playlist by its exact name as returned by the LLM."""
+    with open(File, "r") as f:
+        Playlists = json.load(f)
+
+    # Direct match first
+    if playlist_name in Playlists:
+        matched_key = playlist_name
+    else:
+        # Fallback: fuzzy match in case the LLM drifts slightly
+        playlist_name_lower = playlist_name.lower().strip()
+        matched_key = None
+        best_score  = 0
+
+        for key in Saved_Profiles:
+            key_lower = key.lower()
+            score = sum(2 for word in playlist_name_lower.split() if word in key_lower)
+            if playlist_name_lower in key_lower:
+                score += 5
+            if score > best_score:
+                best_score  = score
+                matched_key = key
+
+        if not matched_key or best_score == 0:
+            matched_key = next(iter(Saved_Profiles))
+            say("Couldn't find that playlist, playing the default one.")
+
+    songs = Playlists[matched_key]
+    searches = [s.replace(" /music", "").replace("Song-", "", 1) for s in songs]
+
+    say(f"Playing {matched_key}")
+    Play_Playlist(searches)

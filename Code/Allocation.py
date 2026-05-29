@@ -105,8 +105,10 @@ def Nyra():
             Music.Play_Song(_filter("_music",Phrase))
             return
         
-        case "Default_Playlist":
-            Music.Default_Playlist()
+        case "Playlist":
+            descriptor = LLM.Extract("playlist", Phrase)
+            Music.Play_Named_Playlist(descriptor)
+            return
 
         # Time Telling
         case "Ask_Time":
