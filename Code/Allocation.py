@@ -1,57 +1,37 @@
-from Backbone import *
-from Filter_Set import _filter
-from Google_Search import Google_query
-
 import Timer
 import Notes
 import Reminder
-import Language_Model as LLM
 import pyautogui
 import AppOpener
 import Power_Control
-import Media_Control
 import Music
 import Weather
+import Calculator
 
-from Calculator import Calculator
+import Language_Model as LLM
+import Backbone as Core
+import Google_Search as Google
+import Filter_Set as Filter
+import Media_Control as Media
 
-
-def Extract_Macros(Name=None):
-    if Name == None:
-       with open(Voice_Macros_File, "r+") as f:
-           File = json.load(f)
-           return File.keys()
-    else:
-        with open(Voice_Macros_File, "r+") as f:
-            File = json.load(f)
-            if Name in File.keys():
-                return File[Name]
-            else:
-                say("No Such Macro")
-                return
-
+# Works on identifying the function requested from the data
 def Nyra():
-    Macros = Extract_Macros()
+    # Extract Input
+    Phrase = Core.Voice_Input()
 
-    Phrase = Voice_Input()
-
-    if Phrase in Macros:
-        Phrase = Extract_Macros(Phrase)
-
-    # Language Model Classifies relative to current tokens
+    # Language Model assigns a token
     Token = LLM.Classify(Phrase)
     
-    if Token == "LLM":
-        Reevaluate = LLM.Chat(Phrase)
-        Token = LLM.Classify(Reevaluate)
+    # Deploys a program relative to the given token and phrase
+    Dispatch(Token, Phrase)
 
-    print(Token)
-
+# Dispatches a function given the token and phrase
+def Dispatch(Token, Phrase):
     # Match the token the function
     match Token:
         # Web Scraping
         case "Google":
-            Google_query(LLM.Extract("google", Phrase))
+            Google.Google_query(LLM.Extract("google", Phrase))
             return
 
         # Power Control
@@ -63,35 +43,47 @@ def Nyra():
         case "Timer":
             Timer.add_timer(LLM.Extract("timer", Phrase))
             return
+        
+        case "Get_Timers":
+            Timer.check_timers(Phrase)
+            return
 
         # Notes
         case "Notes_Add":
-            Notes.Noting(Voice_Input())
+            Notes.Noting(Core.Voice_Input())
             
         case "Notes_Check":
-            Notes.Noting(Voice_Input())
+            Notes.Noting(Core.Voice_Input())
             
         case "Notes_Delete":
-            Notes.Noting(Voice_Input())
+            Notes.Noting(Core.Voice_Input())
 
         # Media Control
         case "Mute":
-            volume.SetMasterVolumeLevelScalar(0, None)
+            Core.volume.SetMasterVolumeLevelScalar(0, None)
             return
 
         case "Volume_Control":
-            Media_Control.Volume_Control(LLM.Extract("volume", Phrase))
+            Media.Volume_Control(LLM.Extract("volume", Phrase))
             return
 
         case "Pause":
+            Music.Pause()
+            pyautogui.press("playpause")
+            return
+        
+        case "Resume":
+            Music.Resume()
             pyautogui.press("playpause")
             return
 
         case "Next_Song":
+            Music.Skip()
             pyautogui.press("nexttrack")
             return
 
         case "Prev_Song":
+            Music.Previous()
             pyautogui.press("prevtrack")
             pyautogui.press("prevtrack")
             return
@@ -102,7 +94,7 @@ def Nyra():
 
         # Playing Music
         case "Music_Playing":
-            Music.Play_Song(_filter("_music",Phrase))
+            Music.Play_Song(Filter._filter("_music",Phrase))
             return
         
         case "Playlist":
@@ -112,7 +104,7 @@ def Nyra():
 
         # Time Telling
         case "Ask_Time":
-            TheTime()
+            Core.TheTime()
             return
 
         # Weather
@@ -122,13 +114,10 @@ def Nyra():
 
         # Calculator
         case "Calculator":
-            say(Calculator(LLM.Extract("calculator", Phrase)))
+            Core.say(Calculator(LLM.Extract("calculator", Phrase)))
             return
 
-        case "Get_Timers":
-            Timer.check_timers(Phrase)
-            return
-
+        # Reminders
         case "Reminder_Check":
             Reminder._Run("Check",Phrase)
 
@@ -146,16 +135,16 @@ def Nyra():
 
         # LLM Fallback
         case "LLM":
-            say(LLM.Chat(Phrase))
+            Core.say(LLM.Chat(Phrase))
             return
 
         # Clear LLM history
         case "LLM_Clear":
             LLM.Clear_History()
-            say("Got it, starting fresh")
+            Core.say("Got it, starting fresh")
             return
 
         # Safety net
         case _:
-            say(LLM.Chat(Phrase))
+            Core.say(LLM.Chat(Phrase))
             return

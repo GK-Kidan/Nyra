@@ -1,104 +1,99 @@
-from Filter_Set import _filter
+import re
+import math
+import os
+import requests
 
-History = "../Files/Calc_History.txt"
+History  = "./Files/Calc_History.txt"
+_WOLFRAM = "https://api.wolframalpha.com/v1/result"
+_API_KEY = os.getenv("Wolfram_API") 
 
-def _History(Info, Type):
-   if Type and Info != "":
-       with open(History, "a+") as f:
-           Data = ("Q: " + str(Info))
-           f.write(Data)
-           f.close()
+_SAFE_NAMES = {
+    "abs": abs, "round": round,
+    "sqrt": math.sqrt, "pow": math.pow,
+    "pi": math.pi, "e": math.e,
+}
 
-   elif Type == False and Info != "":
-       with open(History, "a+") as f:
-           Data = ("A: " + str(Info))
-           f.write(Data)
-           f.close()
+def _History(question, answer):
+    if question or answer:
+        with open(History, "a+") as f:
+            f.write(f"Q: {question}\nA: {answer}\n\n")
 
-def Tokeniser(data):
-   Array = data.split()
+def _wolfram(query):
+    if not _API_KEY:
+        return None
+    try:
+        r = requests.get(
+            _WOLFRAM,
+            params={"appid": _API_KEY, "i": query, "units": "metric"},
+            timeout=6
+        )
+        if r.status_code == 200 and r.text.strip().lower() != "wolfram alpha did not understand your input":
+            return r.text.strip()
+        return None
+    except Exception:
+        return None
 
-   Addition = ["_Add","add", "plus"]
-   Subtraction = ["_Sub", "sub", "minus", "subtract"]
-   Division = ["_Div", "div", "dividend", "divided", "divide"]
-   Multiplication = ["_Mult", "mult", "multiply", "times"]
-   PowerOf = ["_Pow", "power", "powered"]
-   Squared = ["_Sqr", "squared", "square"]
-   Cubed = ["_Cub", "cubed", "cube"]
-   RootOf = ["_Rt", "root"]
-   PercentOf = ["_Perc", "percent"]
+def _safe_eval(expression):
+    if not re.fullmatch(r"[\d\s\+\-\*\/\.\(\)\%\^sqrtabcdefghijklmnopqrstuvwxyz_,]+", expression):
+        raise ValueError(f"Unsafe expression: {expression}")
+    expression = expression.replace("^", "**")
+    return eval(expression, {"__builtins__": {}}, _SAFE_NAMES)
 
-   Tokens_Array = [Addition,Subtraction,Division,Multiplication,
-                   PowerOf,Squared,Cubed,RootOf,PercentOf]
+def _word_to_expression(statement):
+    s = statement.lower().strip()
+    replacements = [
+        (r"\bdivided by\b",                   "/"),
+        (r"\btimes\b",                         "*"),
+        (r"\bmultiply\b",                      "*"),
+        (r"\bplus\b",                          "+"),
+        (r"\badd\b",                           "+"),
+        (r"\bminus\b",                         "-"),
+        (r"\bsubtract\b",                      "-"),
+        (r"\bto the power of\b",               "**"),
+        (r"\bpowered by\b",                    "**"),
+        (r"\bpower\b",                         "**"),
+        (r"\bsquared\b",                       "** 2"),
+        (r"\bcubed\b",                         "** 3"),
+        (r"\bpercent of\b",                    "/ 100 *"),
+        (r"\bpercent\b",                       "/ 100"),
+        (r"\bsquare root of\s+([\d\.]+)",      r"SQRT(\1)"),
+        (r"\broot of\s+([\d\.]+)",             r"SQRT(\1)"),
+        (r"\bsqrt\s+(?:of\s+)?([\d\.]+)",     r"SQRT(\1)"),
+    ]
+    for pattern, symbol in replacements:
+        s = re.sub(pattern, symbol, s)
 
-   for i in Tokens_Array:
-       for k in i:
-           if k in Array:
-               Array[Array.index(k)] = i[0]
+    s = s.replace("SQRT(", "§(")
+    s = re.sub(r"[a-zA-Z]+", " ", s)
+    s = s.replace("§(", "sqrt(")
+    return re.sub(r"\s+", " ", s).strip()
 
-   return Array
+def _local(statement):
+    try:
+        return _format(_safe_eval(statement))
+    except Exception:
+        pass
+    try:
+        return _format(_safe_eval(_word_to_expression(statement)))
+    except Exception:
+        return None
 
-Operation_Class_1 = ["_Add", "_Div", "_Mult", "_Sub", "_Perc"]
-Operation_Class_2 = ["_Rt", "_Sqr", "_Cub", "_Pow"]
+def _format(value):
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(round(value, 6))
 
-def Calculate(x, y, k):
-   try:
-       x = float(x)
-       y = float(y)
-   except:
-       x = float(x)
-       y = 0
+def Calculator(statement):
+    _History(statement, "")
 
-   match k:
-       case "_Add":
-           return x + y
-       case "_Sub":
-           return x - y
-       case "_Div":
-           return x / y
-       case "_Mult":
-           return x * y
-       case "_Pow":
-           return x ** y
-       case "_Sqr":
-           return x ** 2
-       case "_Cub":
-           return x ** 3
-       case "_Rt":
-           return x ** 0.5
-       case "_Perc":
-           return ((x / 100) * y)
+    result = _wolfram(statement)
+    if result:
+        _History("", result)
+        return result
 
-def BODMAS(Data):
-   Array = Tokeniser(Data)
-   Order = []
-   Main = ["_Sqr", "_Cub", "_Pow", "_Rt", "_Perc", "_Div", "_Mult", "_Add", "_Sub"]
+    result = _local(statement)
+    if result:
+        _History("", result)
+        return result
 
-   for k in Main:
-       for i in Array:
-           if k == i:
-               Order.append(k)
-
-   for k in Order:
-       for i in Array:
-           if i in k:
-               a = float(Array[Array.index(i) - 1])
-               try:
-                   b = (Array[Array.index(i) + 1])
-               except:
-                   b = (Array[Array.index(i)])
-               Array[Array.index(i) - 1] = str(Calculate(a, b, k))
-               if k in Operation_Class_2:
-                   Array.pop(Array.index(k))
-               elif k in Operation_Class_1:
-                   z = Array.index(k)
-                   Array.pop(z)
-                   Array.pop(z)
-   Answer = Array[-1]
-   _History(Answer, False)
-   return Answer
-
-def Calculator(Statement):
-   _History(Statement, True)
-   Initial_Run = _filter(Key= "_calculator", Code=Statement)
-   return BODMAS(Initial_Run)
+    return "Sorry, I couldn't work that out."

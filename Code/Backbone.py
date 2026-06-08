@@ -1,133 +1,133 @@
-#Library
 import os
-import asyncio
-import edge_tts
-import time
 import json
-import pygame
+import time
+import asyncio
 import datetime
+import edge_tts
+import pygame
 import wave
-import tempfile
 import pyaudio
+import tempfile
+
 import numpy as np
+
 from faster_whisper import WhisperModel
 
-model = WhisperModel("medium.en", device="cuda", compute_type="float16")
-from pycaw.utils import AudioUtilities
-from pycaw.pycaw import IAudioEndpointVolume
+# File Directories
+File_Directory       = "./Files"
+Audio_Directory       = "./Audio"
+MUSIC_CACHE_DIR = os.path.join(Audio_Directory, "Music_Cache")
 
-Porcupine_Access_Key = os.getenv("Porcupine_Access_Key")
-Voice_Macros_File = "./Files/Voice_Macros.json"
+# Main Files
+Commands_File = os.path.join(File_Directory, "Commands.json")
+Core_File = os.path.join(File_Directory, "Core.json")
+Permissions_File = os.path.join(File_Directory, "Permissions.json")
+Filter_File = os.path.join(File_Directory, "Filter_Set.json")
+Voice_Macros_File = os.path.join(File_Directory, "Voice_Macros.json")
+Reminders_File = os.path.join(File_Directory, "Reminders_Data.json")
+Notes_File = os.path.join(File_Directory, "Notes.json")
+Playlist_File = os.path.join(File_Directory, "Music_Playlist.json")
+Calc_History_File = os.path.join(File_Directory, "Calc_History.txt")
 
-Core_File =  "./Files/Core.json"
+# Porcupine [Hotword Detection]
+Porcupine_API_Key = os.getenv("Porcupine_Access_Key")
+Nyra_Hotword_File = "./Nyra_Hotword/Nyra_Call.ppn"
 
-Nyra_Hotword_File = "./Hey-Naira_en_windows_v4_0_0/Hey-Naira_en_windows_v4_0_0.ppn"
-
-Commands_File = "./Files/Commands.json"
-Permissions_File = "./Files/Permissions.json"
-Filter_File = "./Files/Filter_Set.json"
-
-# Listening Files
-Voice = "en-GB-SoniaNeural"
-Speech_File = "Audio.mp3"
-Bubbles_File = "./Files/Speech_Bubble.json"
-
+# Text to Speech
 User = "Titan"
+Voice = "en-GB-SoniaNeural"
+Speech_File = os.path.join(Audio_Directory, "Speech.mp3")
 
-p = pyaudio.PyAudio()
-stream = p.open(format=pyaudio.paInt16,
-                channels=1,
-                rate=16000,
-                input=True,
-                frames_per_buffer=4096)
-
-Run = True
-
-# Media Control
-speakers = AudioUtilities.GetSpeakers()
-volume = speakers.EndpointVolume.QueryInterface(IAudioEndpointVolume)
-
-pygame.mixer.pre_init(frequency=22050, size=-16, channels=1, buffer=512)
+pygame.mixer.pre_init(frequency=48000, size=-16, channels=2, buffer=1024)
 pygame.mixer.init()
 
-_tts_loop = asyncio.new_event_loop()
+TTS_Loop = asyncio.new_event_loop()
 
-def say(text: str):
-    print(text)
-    return
+def say(text):
     if not text:
         return
     try:
-        async def _tts(t: str):
-            communicate = edge_tts.Communicate(t, Voice)
-            await communicate.save(Speech_File)
-            
-        def _get_mp3_duration(file_path):
-            sound = pygame.mixer.Sound(file_path)
-            return float(sound.get_length())
+        async def _synth(x):
+            await edge_tts.Communicate(x, Voice).save(Speech_File)
 
-        _tts_loop.run_until_complete(_tts(text))
+        TTS_Loop.run_until_complete(_synth(text))
 
-        duration = _get_mp3_duration(Speech_File)
-        speech_sound = pygame.mixer.Sound(Speech_File)
-        speech_sound.play()
-        time.sleep(duration)
+        Speech = pygame.mixer.Sound(Speech_File)
+        Speech.play()
+        time.sleep(Speech.get_length())
 
     except Exception as e:
-        print(f"say() error: {e}")
+        print(f"[say] error: {e}")
 
-_SAMPLE_RATE    = 16000
-_CHUNK          = 4096
-_SILENCE_THRESH = 500    
-_SILENCE_SECS   = 1.2    
-_MAX_SECS       = 8      
+# Speech to Text
+Whisper = None
+Microphone = None
 
-def _rms(chunk_bytes: bytes) -> float:
-    samples = np.frombuffer(chunk_bytes, dtype=np.int16).astype(np.float32)
-    return float(np.sqrt(np.mean(samples ** 2))) if len(samples) else 0.0
+Sample_Rate = 16000
+Chunk = 4096
+Silence_Thresh = 500
+Silence_Time = 1.2
+Max_Time = 8
+
+def Get_Whisper():
+    global Whisper
+    if Whisper is None:
+        Whisper = WhisperModel("medium.en", device="cuda", compute_type="float16")
+    return Whisper
+
+def Get_Mic():
+    global Microphone
+    if Microphone is None:
+        pa = pyaudio.PyAudio()
+        Microphone = pa.open(format=pyaudio.paInt16, channels=1,
+                              rate=Sample_Rate, input=True, frames_per_buffer=Chunk)
+    return Microphone
+
+def RMS(chunk_bytes):
+    s = np.frombuffer(chunk_bytes, dtype=np.int16).astype(np.float32)
+    return float(np.sqrt(np.mean(s ** 2))) if len(s) else 0.0
 
 def Voice_Input():
-    return input("Input: ")
+    stream = Get_Mic()
     frames = []
-    silent_chunks = 0
-    chunks_per_sec = _SAMPLE_RATE / _CHUNK
-    silence_limit  = int(_SILENCE_SECS * chunks_per_sec)
-    max_chunks     = int(_MAX_SECS * chunks_per_sec)
-    speaking_started = False
+    chunks_per_sec = Sample_Rate / Chunk
+    silence_limit = int(Silence_Time * chunks_per_sec)
+    max_chunks = int(Max_Time * chunks_per_sec)
+    silent = 0
+    started = False
 
     for _ in range(max_chunks):
-        data = stream.read(_CHUNK, exception_on_overflow=False)
+        data = stream.read(Chunk, exception_on_overflow=False)
         frames.append(data)
-        rms = _rms(data)
-
-        if rms > _SILENCE_THRESH:
-            speaking_started = True
-            silent_chunks = 0
-        elif speaking_started:
-            silent_chunks += 1
-            if silent_chunks >= silence_limit:
-                break  
+        if RMS(data) > Silence_Thresh:
+            started = True
+            silent = 0
+        elif started:
+            silent += 1
+            if silent >= silence_limit:
+                break
 
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
         with wave.open(tmp.name, "wb") as wf:
             wf.setnchannels(1)
             wf.setsampwidth(2)
-            wf.setframerate(_SAMPLE_RATE)
+            wf.setframerate(Sample_Rate)
             wf.writeframes(b"".join(frames))
-        tmp_path = tmp.name
+        path = tmp.name
 
-    segments, _ = model.transcribe(tmp_path)
+    segments, _ = Get_Whisper().transcribe(path)
     text = "".join(seg.text for seg in segments).strip().lower()
-
-    os.remove(tmp_path)
+    os.remove(path)
     print(text)
-    return text if text else None
+    return text or None
 
-
+# Load on any json files
 def Initialise(File):
-    with open(File, "r") as f:
+    with open(File, "r+") as f:
         return json.load(f)
 
+# Return the current time relative to the computer's internal clock
 def TheTime():
     now = datetime.datetime.now()
-    say(f"The time is {now.hour} {now.minute}")
+    say(f"The time is {now.strftime('%I:%M %p').lstrip('0')}")
+    

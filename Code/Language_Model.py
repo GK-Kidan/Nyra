@@ -1,54 +1,54 @@
 import requests
-
-OLLAMA_URL = "http://localhost:11434/api/chat"
-MODEL = "llama3.2"
-
-_history = []
-MAX_HISTORY = 100
-
+ 
+OLLAMA_URL  = "http://localhost:11434/api/chat"
+MODEL       = "llama3.2"
+ 
+_history    = []
+MAX_HISTORY = 10          # long-term context is handled elsewhere; keep this small
+ 
 SYSTEM_PROMPT = """You are Nyra, a personal AI assistant. You are helpful, concise, warm and conversational.
 You are running on a Windows PC and integrated with the user's system.
 You can control timers, reminders, music, volume, notes, the weather, serve as a calculator, google stuff, Turn off the system.
 Keep responses short — you are being converted to speech, so avoid bullet points,
-markdown, or long lists. Respond in plain conversational sentences. 
-
+markdown, or long lists. Respond in plain conversational sentences.
+ 
 Keep away from following a reply with additional offers to help"""
-
-INTENT_PROMPT = """You are classifying a voice command into one of these intents:
-    Google, Timer, Get_Timers, Mute, Volume_Control, Notes_Add, Notes_Check, Notes_Delete, Pause, Next_Song,
-    Prev_Song, Repeat_Song, Music_Playing, Playlist, Power_Off, Time, Weather, Calculator,
-    Reminder_Check, Reminder_Add, Reminder_Delete, UI_Navigation
-
-    Use the following data set to aid you, but do not limit it to just this:
-            "Note_R": ["read me a note", "give me a note"],
-            "Note_W": ["write me a note", "take this note"],
-            "Note_D": ["delete a note", "remove a note"],
-            "Calculate": ["calculate", "calculator"],
-            "Next_Song": ["next song"],
-            "Prev_Song": ["last song", "previous song"],
-            "Repeat_Song": ["repeat song", "restart song", "replay song"],
-            "Volume_Up": ["raise volume", "increase volume"],
-            "Volume_Down": ["reduce volume", "decrease volume"],
-            "Volume_Up": ["pump it up"],
-            "Volume_Down": ["turn it down", "tone it down"],
-            "Mute": ["mute", "silence", "quiet"],
-            "Timer": ["what timers are running"],
-            "Power_Off": ["turn off computer", "activate shutdown", "system shutdown"],
-            "Query": ["google", "query"],
-            "Ask_Time": ["tell time", "tell the time", "what is the time",
-                         "what's the time", "time"],
-            "Weather": ["what's the weather like", "weather"],
-            "Reminder_A": ["add a reminder"],
-            "Reminder_C": ["check a reminder"],
-            "Reminder_D": ["delete a reminder"],
-            "Music_Playing": ["play", "put on"],
-            "Playlist": ["playlist", "put on a playlist", "play my", "shuffle", "play the", "put on the"]
-
-    Reply with ONLY the intent label, nothing else.
-    If unsure or it is a general question, reply: LLM
-
-    Command: """
-
+ 
+INTENT_PROMPT = """You are classifying a voice command into exactly one of these intents:
+    Google, Timer, Get_Timers, Mute, Volume_Control, Notes_Add, Notes_Check, Notes_Delete,
+    Pause, Resume, Next_Song, Prev_Song, Repeat_Song, Music_Playing, Playlist, Power_Off,
+    Ask_Time, Weather, Calculator, Reminder_Check, Reminder_Add, Reminder_Delete,
+    UI_Navigation, LLM_Clear
+ 
+Guidance (examples, not an exhaustive list):
+    Notes_Add      : "write me a note", "take this note"
+    Notes_Check    : "read me a note", "give me a note"
+    Notes_Delete   : "delete a note", "remove a note"
+    Calculator     : "calculate", "what's 12 times 7", "square root of 81"
+    Next_Song      : "next song", "skip"
+    Prev_Song      : "last song", "previous song"
+    Repeat_Song    : "repeat song", "restart song", "replay song"
+    Volume_Control : "raise volume", "turn it down", "set volume to 40", "pump it up"
+    Mute           : "mute", "silence", "quiet"
+    Get_Timers     : "what timers are running"
+    Timer          : "set a timer for 5 minutes"
+    Power_Off      : "turn off computer", "shut down", "system shutdown"
+    Google         : "google", "search for"
+    Ask_Time       : "what's the time", "tell me the time"
+    Weather        : "what's the weather like"
+    Reminder_Add   : "add a reminder", "remind me to"
+    Reminder_Check : "check my reminders"
+    Reminder_Delete: "delete a reminder"
+    Music_Playing  : "play", "put on"
+    Playlist       : "play my", "put on a playlist", "shuffle", "play the ... playlist"
+    UI_Navigation  : "open", "launch", "close" (an application)
+    LLM_Clear      : "clear history", "start over", "forget this conversation"
+ 
+Reply with ONLY the intent label, nothing else.
+If it is a general question or none of the above fit, reply: LLM
+ 
+Command: """
+ 
 EXTRACT_PROMPTS = {
     "reminder_name":    "Extract only the reminder name or label from this phrase, or return an empty string if none. Reply with nothing else. Phrase: ",
     "notes_header":     "Extract only the header or name or title  of the note. Reply with nothing else. Phrase:",
@@ -56,7 +56,7 @@ EXTRACT_PROMPTS = {
     "UI_Nav":           "Extract only the application name. Reply with nothing else. Phrase: ",
     "power_control":    "Extract only the time duration from this phrase, for example 10 minutes or 2 hours 30 seconds, if none is present return an empty string. Reply with nothing else. Phrase: ",
     "google":           "Extract only the user specified question. Reply with nothing else. Phrase: ",
-    "calculator":       "Extract only the mathematical expression from this phrase as plain numbers and operators, spacing between numbers and operators by a single space. Reply with nothing else. Phrase: ",
+    "calculator":       "Extract the mathematical expression from this phrase and write it using only numbers and symbols (use * for multiply, / for divide, + for add, - for subtract, ** for power, sqrt() for square root). Reply with nothing else. Phrase: ",
     "timer":            "Extract only the time duration from this phrase, for example 10 minutes or 2 hours 30 seconds. Reply with nothing else. Phrase: ",
     "reminder":         (
                         "You are extracting structured data from a voice command. "
@@ -86,50 +86,72 @@ EXTRACT_PROMPTS = {
                         "Nothing else, no explanation. Phrase: "
                         ),
 }
+ 
+# Valid Tokens that can be returned
+_VALID_INTENTS = {
+    "Google", "Timer", "Get_Timers", "Mute", "Volume_Control", "Notes_Add",
+    "Notes_Check", "Notes_Delete", "Pause", "Resume", "Next_Song", "Prev_Song",
+    "Repeat_Song", "Music_Playing", "Playlist", "Power_Off", "Ask_Time", "Weather",
+    "Calculator", "Reminder_Check", "Reminder_Add", "Reminder_Delete",
+    "UI_Navigation", "LLM_Clear", "LLM",
+}
 
-def _call(messages, max_tokens=300):
+# Returns the response relative to the action
+def Call(messages, max_tokens=300, temperature=0.7):
     try:
-        response = requests.post(OLLAMA_URL, json={
-            "model": MODEL,
-            "messages": messages,
-            "stream": False,
-            "options": {
-                "num_predict": max_tokens,
-                "temperature": 0.7
-            }
-        })
-        return response.json()["message"]["content"].strip()
+        r = requests.post(
+            OLLAMA_URL,
+            json={
+                "model": MODEL,
+                "messages": messages,
+                "stream": False,
+                "options": {"num_predict": max_tokens, "temperature": temperature},
+            },
+            timeout=60,
+        )
+        return r.json()["message"]["content"].strip()
     except requests.exceptions.ConnectionError:
-        return "Sorry, I can not reach my brain right now. Make sure Ollama is running."
+        return "Sorry, I can not reach my brain right now."
     except Exception as e:
         return f"Something went wrong: {str(e)}"
-
+ 
+# Returns a response
 def Chat(Phrase):
     global _history
-
     _history.append({"role": "user", "content": Phrase})
-
     if len(_history) > MAX_HISTORY:
         _history = _history[-MAX_HISTORY:]
-
+ 
     messages = [{"role": "system", "content": SYSTEM_PROMPT}] + _history
+    reply = Call(messages, max_tokens=300, temperature=0.7)
+ 
+    _history.append({"role": "assistant", "content": reply})
+    return reply
 
-    Reply = _call(messages, max_tokens=300)
-
-    _history.append({"role": "assistant", "content": Reply})
-
-    return Reply
-
+# Extract the appropriate token given the user's request
 def Classify(Phrase):
-    messages = [{"role": "user", "content": INTENT_PROMPT + Phrase}]
-    return _call(messages, max_tokens=10)
+    raw = Call([{"role": "user", "content": INTENT_PROMPT + Phrase}],
+                max_tokens=10, temperature=0)
+    raw = raw.strip().strip(".").replace("`", "")
+ 
+    # exact match first, then "contained" as a tolerance for chatty models
+    for label in _VALID_INTENTS:
+        if label.lower() == raw.lower():
+            return label
+    for label in _VALID_INTENTS:
+        if label.lower() in raw.lower():
+            return label
+    return "LLM"
 
+# Extract Processing data from a phrase
 def Extract(Task, Phrase):
     if Task not in EXTRACT_PROMPTS:
         return Phrase
     messages = [{"role": "user", "content": EXTRACT_PROMPTS[Task] + Phrase}]
-    return _call(messages, max_tokens=50)
-
+    return Call(messages, max_tokens=80, temperature=0)
+ 
+# Wipe all History with the user
 def Clear_History():
     global _history
     _history = []
+    
