@@ -14,9 +14,9 @@ import numpy as np
 from faster_whisper import WhisperModel
 
 # File Directories
-File_Directory       = "./Files"
-Audio_Directory       = "./Audio"
-MUSIC_CACHE_DIR = os.path.join(Audio_Directory, "Music_Cache")
+File_Directory = "./Files"
+Audio_Directory = "./Audio"
+Music_Cache_Directory = os.path.join(Audio_Directory, "Music_Cache")
 
 # Main Files
 Commands_File = os.path.join(File_Directory, "Commands.json")
@@ -31,6 +31,33 @@ Calc_History_File = os.path.join(File_Directory, "Calc_History.txt")
 # Porcupine [Hotword Detection]
 Porcupine_API_Key = os.getenv("Porcupine_Access_Key")
 Nyra_Hotword_File = "./Nyra_Hotword/Nyra_Call.ppn"
+
+# Chimes
+Time_Chime = "./Audio/Sound_Effects/Chime.mp3"
+Wake_Chime = "./Audio/Sound_Effects/Wake_Chime.mp3"
+
+#Filter
+def Filter(Key, Code, One_Off=False, Custom_Set = None, Swap = None):
+    with open(Filter_File, "r+") as f:
+        JSON_Data = json.load(f)
+        Filter_List = JSON_Data[Key]
+
+        if Custom_Set != None and Key == None:
+            Filter_List = Custom_Set
+
+        if Swap != None:
+            for words in Custom_Set:
+                Code = Code.replace(words, Swap)
+            return Code
+
+        if One_Off == True:
+            for words in Filter_List:
+                Code = Code.replace(words, "", 1)
+        else:
+            for words in Filter_List:
+                Code = Code.replace(words, "")
+
+        return Code
 
 # Text to Speech
 User = "Titan"
@@ -87,23 +114,23 @@ def RMS(chunk_bytes):
     return float(np.sqrt(np.mean(s ** 2))) if len(s) else 0.0
 
 def Voice_Input():
-    stream = Get_Mic()
-    frames = []
-    chunks_per_sec = Sample_Rate / Chunk
-    silence_limit = int(Silence_Time * chunks_per_sec)
-    max_chunks = int(Max_Time * chunks_per_sec)
-    silent = 0
-    started = False
+    Stream = Get_Mic()
+    Frames = []
+    Chunks_per_sec = Sample_Rate / Chunk
+    Silence_limit = int(Silence_Time * Chunks_per_sec)
+    Max_chunks = int(Max_Time * Chunks_per_sec)
+    Silent = 0
+    Started = False
 
-    for _ in range(max_chunks):
-        data = stream.read(Chunk, exception_on_overflow=False)
-        frames.append(data)
+    for _ in range(Max_chunks):
+        data = Stream.read(Chunk, exception_on_overflow=False)
+        Frames.append(data)
         if RMS(data) > Silence_Thresh:
-            started = True
-            silent = 0
-        elif started:
-            silent += 1
-            if silent >= silence_limit:
+            Started = True
+            Silent = 0
+        elif Started:
+            Silent += 1
+            if Silent >= Silence_limit:
                 break
 
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
@@ -111,7 +138,7 @@ def Voice_Input():
             wf.setnchannels(1)
             wf.setsampwidth(2)
             wf.setframerate(Sample_Rate)
-            wf.writeframes(b"".join(frames))
+            wf.writeframes(b"".join(Frames))
         path = tmp.name
 
     segments, _ = Get_Whisper().transcribe(path)
@@ -129,4 +156,14 @@ def Initialise(File):
 def TheTime():
     now = datetime.datetime.now()
     say(f"The time is {now.strftime('%I:%M %p').lstrip('0')}")
-    
+
+def Play_Chime(Key):
+
+    match Key:
+        case "_Time":
+            pygame.mixer.music.load(Time_Chime)
+            pygame.mixer.music.play()
+        
+        case "_WakeUp":
+            pygame.mixer.music.load(Wake_Chime)
+            pygame.mixer.music.play()

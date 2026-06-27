@@ -1,8 +1,7 @@
 import threading
 import time
-import Filter_Set
 import re
-import Backbone
+import Backbone as Core
 
 #Primary Timer Arrays
 Time_Array = []
@@ -93,7 +92,7 @@ def Alert(ID):
     del Pause_Array[ID]
     del Stop_Array[ID]
 
-    Backbone.say(f"Timer {ID+1} is up")
+    Core.say(f"Timer {ID+1} is up")
 
 ##Adds a reminder in json form to the json file
 def countdown(Position, End_Time, Pause_Event, Stop_Event):
@@ -137,7 +136,7 @@ def Initilise(Position, End_Time):
 
 #With user input it looks for an ID, if there is an ID it would return the ID if else it returns all timers
 def check_timers(Input=None):
-    ID = Filter_Set._filter(Key="_timer",Code=Input)
+    ID = Core._filter(Key="_timer",Code=Input)
     try:
         if int(ID):
             Time = Time_Revert(Remaining_Time[int(ID)-1])

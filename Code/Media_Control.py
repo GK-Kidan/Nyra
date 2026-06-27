@@ -1,4 +1,3 @@
-import Filter_Set
 import pyaudio
 import json
 

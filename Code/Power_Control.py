@@ -1,7 +1,6 @@
 import threading
 import os
 import re
-import Filter_Set
 import time
 
 from Backbone import say

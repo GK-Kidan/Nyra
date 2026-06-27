@@ -11,7 +11,6 @@ import Calculator
 import Language_Model as LLM
 import Backbone as Core
 import Google_Search as Google
-import Filter_Set as Filter
 import Media_Control as Media
 
 # Works on identifying the function requested from the data
@@ -78,7 +77,7 @@ def Dispatch(Token, Phrase):
             return
 
         case "Next_Song":
-            Music.Skip()
+            Music.Next()
             pyautogui.press("nexttrack")
             return
 
@@ -89,12 +88,13 @@ def Dispatch(Token, Phrase):
             return
 
         case "Repeat_Song":
+            Music.Repeat()
             pyautogui.press("prevtrack")
             return
 
         # Playing Music
         case "Music_Playing":
-            Music.Play_Song(Filter._filter("_music",Phrase))
+            Music.Play_Song(Core.Filter("_music",Phrase))
             return
         
         case "Playlist":
@@ -119,13 +119,13 @@ def Dispatch(Token, Phrase):
 
         # Reminders
         case "Reminder_Check":
-            Reminder._Run("Check",Phrase)
+            Reminder.Process("Check",Phrase)
 
         case "Reminder_Add":
-            Reminder._Run("Add")
+            Reminder.Process("Add")
 
         case "Reminder_Delete":
-            Reminder._Run("Delete")
+            Reminder.Process("Delete")
 
         # UI Navigation
         case "UI_Navigation":
