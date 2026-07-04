@@ -1,71 +1,32 @@
-import threading
 import os
 import re
 import time
+import threading
 
-from Backbone import say
+import Backbone as Core
 
-#The core shutdown function
 def Power_PC_Off():
-    say("Turning Computer Off")
-    os.system('shutdown -s')
+    Core.say("Turning the computer off")
+    os.system("shutdown -s -t 1")     # cancel within 30s with `shutdown -a`
 
-# Extracts the time in seconds from a given command
 def Time_Extract(I):
-    I = I.lower()
+    I = (I or "").lower()
+    H, M, S = 0
 
-    Hours = 0
-    Minutes = 0
-    Seconds = 0
+    H = (re.search(r"(\d+)\s*(hour|hours|hr|hrs|h)", I)).group(1)
+    M = (re.search(r"(\d+)\s*(minute|minutes|mins|min|m)", I)).group(1)
+    S = (re.search(r"(\d+)\s*(seconds|second|sec|secs|s)", I)).group(1)
+    
+    return H * 3600 + M * 60 + S
 
-    # Checks for hours
-    h = re.search(r'(\d+)\s*(hour|hours|hr|hrs|h)', I)
-    if h:
-        Hours = int(h.group(1))
-
-    # Checks for minutes
-    m = re.search(r'(\d+)\s*(minute|minutes|mins|min|m)', I)
-    if m:
-        Minutes = int(m.group(1))
-
-    # Checks for seconds
-    s = re.search(r'(\d+)\s*(seconds|second|sec|secs|s)', I)
-    if s:
-        Seconds = int(s.group(1))
-
-    # Converts the hours, minutes and seconds extracted into seconds
-    secs = (Hours * 3600) + (Minutes * 60) + Seconds
-    return secs
-
-#Adds a reminder in json form to the json file
-def countdown(End_Time):
-    time.sleep(End_Time)
+def Countdown(secs):
+    time.sleep(secs)
     Power_PC_Off()
 
-# Adds a new timer
-def add_timer(Input):
-    End_Time = int(Time_Extract(Input))
-    print(End_Time)
-    Initilise(End_Time)
-    print("Shutdown In Place")
-    return(End_Time)
-
-# Starts a new time and gives it its ID
-def Initilise(End_Time):
-    t = threading.Thread(target=countdown, args=(End_Time,), daemon=True)
-    t.start()
-    t.join()
-
-#Processing Control, chooses between time and direct turn off
 def Power_Control(Phrase=None):
-    #Checks if there is a time request with the command
-    try:
-        print(Phrase)
-        for i in ["hours", "hour", "minute", "minutes", "second", "seconds"]:
-            if i in Phrase.lower().split():
-                Time = add_timer(Phrase)
-                say(f"added a power off function for {Time} seconds from now")
-        #If none it will directly turn off the computer
-    except:
-            Power_PC_Off()
-
+    secs = Time_Extract(Phrase)
+    if secs > 0:
+        threading.Thread(target= Countdown, args=(secs,), daemon=True).start()
+        Core.say(f"I'll shut the computer down in {secs} seconds")
+    else:
+        Power_PC_Off()

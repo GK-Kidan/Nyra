@@ -1,69 +1,53 @@
-import pyaudio
-import json
+import re
 
 from pycaw.utils import AudioUtilities
 from pycaw.pycaw import IAudioEndpointVolume
-from Backbone import say
 
-speakers = AudioUtilities.GetSpeakers()
-volume = speakers.EndpointVolume.QueryInterface(IAudioEndpointVolume)
+import Backbone as Core
 
-Commands_File = "./Files/Commands.json"
+Speakers = AudioUtilities.GetSpeakers()
+Volume = Speakers.EndpointVolume.QueryInterface(IAudioEndpointVolume)
 
-p = pyaudio.PyAudio()
-stream = p.open(format=pyaudio.paInt16,
-                channels=1,
-                rate=16000,
-                input=True,
-                frames_per_buffer=4096)
+Step = 0.10  
 
+_DOWN = ("down", "lower", "reduce", "decrease", "quieter", "softer", "tone")
+_UP   = ("up", "raise", "increase", "louder", "higher", "pump")
 
-def Initialise(File):
-    with open(File, "r") as f:
-        File = json.load(f)
-        return File
+def Set_Volume(level):
+    Volume.SetMasterVolumeLevelScalar(max(0.0, min(1.0, level)), None)
 
-Commands = Initialise(Commands_File)
+def Volume_Control(text):
+    t = (text or "").lower()
 
-#Converts the information from the user into an executable format
-def Volume_Control(P):
-    G = Filter_Set._filter(Key="_volume",Code=P)
-    I = G.split()
+    m = re.search(r"(\d{1,3})", t)
+    number = int(m.group(1)) if m else None
 
-    #Converts the volume level into a float value
-    try:
-        Num = (round(float(I[0]) / 2))
-    except:
-        Num = None
+    Decrease = any(x in t for x in _DOWN)
+    Increase = any(x in t for x in _UP)
 
-    #Adjusts the volume downwards
-    if (P.split())[0] in Commands["Volume_Down"]:
-        say("Reducing Volume")
-
-        current_volume = float(volume.GetMasterVolumeLevelScalar())
-        if current_volume >= 0.1:
-            current_volume = float(volume.GetMasterVolumeLevelScalar()) - 0.1
-        else:
-            current_volume = 0
-
-        if Num == None:
-            volume.SetMasterVolumeLevelScalar(current_volume, None)
-        else:
-            volume.SetMasterVolumeLevelScalar(Num/100, None)
-
-    #Adjusts the volume upwards
-    if (P.split())[0] in Commands["Volume_Up"]:
-        say("Increasing Volume")
-
-        current_volume = float(volume.GetMasterVolumeLevelScalar())
-        if current_volume <= 0.9:
-            current_volume = float(volume.GetMasterVolumeLevelScalar()) + 0.1
-        else:
-            current_volume = 1
-
-        if Num == None:
-            volume.SetMasterVolumeLevelScalar(current_volume, None)
-        else:
-            volume.SetMasterVolumeLevelScalar(Num/100, None)
-
+    if number is not None and not Increase and not Decrease:
+        Set_Volume(number / 100)
+        Core.say(f"Setting volume to {number} percent")
         return
+
+    if Decrease:
+        delta = (number / 100) if number is not None else Step
+        Set_Volume(float(Volume.GetMasterVolumeLevelScalar()) - delta)
+        Core.say("Reducing volume")
+        return
+
+    if Increase:
+        delta = (number / 100) if number is not None else Step
+        Set_Volume(float(Volume.GetMasterVolumeLevelScalar()) + delta)
+        Core.say("Increasing volume")
+        return
+
+    Core.say("Sorry, I didn't catch the volume change")
+
+def Mute():
+    Volume.SetMute(1, None)
+    Core.say("Muted")
+
+def Unmute():
+    Volume.SetMute(0, None)
+    Core.say("Unmuted")

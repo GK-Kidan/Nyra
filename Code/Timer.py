@@ -1,150 +1,118 @@
-import threading
-import time
 import re
+import time
+import threading
+
 import Backbone as Core
 
-#Primary Timer Arrays
-Time_Array = []
-Pause_Array = {}
-Stop_Array = {}
-Remaining_Time = {}
+Timers = {} 
+Next_ID = 1
+Thread_Lock = threading.Lock()
 
-#Extracts the time in seconds from a given command
 def Time_Extract(I):
-    I = I.lower()
+    I = (I or "").lower()
+    H, M, S = 0
 
-    Hours = 0
-    Minutes = 0
-    Seconds = 0
+    H = (re.search(r"(\d+)\s*(hour|hours|hr|hrs|h)", I)).group(1)
+    M = (re.search(r"(\d+)\s*(minute|minutes|mins|min|m)", I)).group(1)
+    S = (re.search(r"(\d+)\s*(seconds|second|sec|secs|s)", I)).group(1)
 
-    #Checks for hours
-    h = re.search(r'(\d+)\s*(hour|hours|hr|hrs|h)',I)
+    return H * 3600 + M * 60 + S
+
+
+def Time_Revert(total):
+    h, rem = divmod(int(total), 3600)
+    m, s = divmod(rem, 60)
+    Text = []
+
     if h:
-        Hours = int(h.group(1))
+        Text.append(f"{h} hour{'s' if h != 1 else ''}")
 
-    #Checks for minutes
-    m = re.search(r'(\d+)\s*(minute|minutes|mins|min|m)',I)
     if m:
-        Minutes = int(m.group(1))
+        Text.append(f"{m} minute{'s' if m != 1 else ''}")
 
-    #Checks for seconds
-    s = re.search(r'(\d+)\s*(seconds|second|sec|secs|s)',I)
-    if s:
-        Seconds = int(s.group(1))
+    if s or not Text:
+        Text.append(f"{s} second{'s' if s != 1 else ''}")
 
+    return ", ".join(Text)
 
-    #Converts the hours, minutes and seconds extracted into seconds
-    secs = (Hours * 3600) + (Minutes * 60) + Seconds
-    print(secs)
-    return secs
-
-#Converts the seconds into an Hours, Minutes and Seconds Format
-def Time_Revert(s):
-    hours = 0
-    minutes = 0
-    seconds = 0
-
-    #Checks for Minutes
-    if s >= 60:
-        minutes = int(s / 60)
-        seconds = s - (minutes * 60)
-    else:
-        seconds = s
-    #Checks for Hours
-    if minutes >= 60:
-        hours = int(minutes / 60)
-        minutes = minutes - (hours * 60)
-
-    Time = [hours, minutes, seconds]
-
-    Statement_ID = 0
-
-    for i in reversed(Time):
-        if i > 0:
-            Statement_ID = Time.index(i)
-
-    #Returns the formatted result
-    Statement_Array = [f"{Time[0]} hour, {Time[1]} minute and {Time[2]} second",f"{Time[1]} minute and {Time[2]} second",f"{Time[2]} seconds"]
-
-
-    return [Time, Statement_Array[Statement_ID]]
-
-#A function that pauses a specific timer
-def Timer_Pause(Position):
-    Pause_Array[Position].clear()
-
-#A function that resumes a given timer
-def Timer_Resume(Position):
-    Pause_Array[Position].set()
-
-#A function that removes a given function
-def Timer_Delete(Position):
-    Stop_Array[Position].set()
-    Pause_Array[Position].set()
-    Time_Array.pop(Position)
-    Remaining_Time.pop(Position)
-
-#Displays and alerts the user that the timer has elapsed
-def Alert(ID):
-    #Deletes the timer after being alerts
-    del Remaining_Time[ID]
-    Time_Array.pop(ID)
-    del Pause_Array[ID]
-    del Stop_Array[ID]
-
-    Core.say(f"Timer {ID+1} is up")
-
-##Adds a reminder in json form to the json file
-def countdown(Position, End_Time, Pause_Event, Stop_Event):
-    #Iterates through the timer up till over
-    for i in range(End_Time):
-        #Stops the timer as needed
-        if Stop_Event.is_set():
+def Countdown(tid, pause_evt, stop_evt):
+    while True:
+        if stop_evt.is_set():
             return
-        Pause_Event.wait()
+        
+        pause_evt.wait()
         time.sleep(1)
-        try:
-            Remaining_Time[Position] -= 1
-        except:
-            return
 
-        #Stops the timer as needed
-    Alert(Position)
+        with Thread_Lock:
+            if tid not in Timers:
+                return
+            Timers[tid]["remaining"] -= 1
+            remaining = Timers[tid]["remaining"]
+        
+        if remaining <= 0:
+            break
 
-#Adds a new timer
+    Core.say(f"Timer {tid} is up")
+
+    with Thread_Lock:
+        Timers.pop(tid, None)
+
+
 def add_timer(Input):
-    End_Time = int(Time_Extract((Input)))
+    secs = Time_Extract(Input)
+    if secs <= 0:
+        Core.say("I didn't catch a duration for that timer")
+        return
 
-    Time_Array.append(End_Time)
-    Position = (Time_Array.index(End_Time))
-    Remaining_Time[Position] = End_Time
+    global Next_ID
+    with Thread_Lock:
+        tid = Next_ID
+        Next_ID += 1
+        pause_evt = threading.Event()
+        pause_evt.set()
+        stop_evt = threading.Event()
+        Timers[tid] = {"pause": pause_evt, "stop": stop_evt,
+                        "remaining": secs, "total": secs}
 
-    Initilise(Position, End_Time)
-
-#Starts a new time and gives it its ID
-def Initilise(Position, End_Time):
-
-    Pause_Array[Position] = threading.Event()
-    Stop_Array[Position] = threading.Event()
-
-    Pause_Array[Position].set()
-
-    t = threading.Thread(target=countdown, args=(Position, End_Time, Pause_Array[Position], Stop_Array[Position]))
-    Time_Array[Position] = t
-
+    t = threading.Thread(target=Countdown, args=(tid, pause_evt, stop_evt), daemon=True)
+    Timers[tid]["thread"] = t
     t.start()
+    Core.say(f"Timer {tid} set for {Time_Revert(secs)}")
 
-#With user input it looks for an ID, if there is an ID it would return the ID if else it returns all timers
+
+def Timer_Pause(tid):
+    with Thread_Lock:
+        if tid in Timers:
+            Timers[tid]["pause"].clear()
+
+def Timer_Resume(tid):
+    with Thread_Lock:
+        if tid in Timers:
+            Timers[tid]["pause"].set()
+
+def Timer_Delete(tid):
+    with Thread_Lock:
+        if tid in Timers:
+            Timers[tid]["stop"].set()
+            Timers[tid]["pause"].set()
+            Timers.pop(tid, None)
+
 def check_timers(Input=None):
-    ID = Core._filter(Key="_timer",Code=Input)
-    try:
-        if int(ID):
-            Time = Time_Revert(Remaining_Time[int(ID)-1])
-            return (f"Timer {ID} finishes in {Time[1]}")
+    m = re.search(r"\d+", Input or "")
 
-    except:
-        Packet = ["You have timers for"]
-        for i in Remaining_Time:
-            Time = Time_Revert(Remaining_Time[i])[1]
-            Packet.append(f"{Time} from now")
-        return Packet.join(" ")
+    with Thread_Lock:
+        if not Timers:
+            return "You have no timers running"
+        
+        if m:
+            tid = int(m.group(0))
+
+            if tid in Timers:
+                return f"Timer {tid} finishes in {Time_Revert(Timers[tid]['remaining'])}"
+            
+            return f"There's no timer numbered {tid}"
+        
+        parts = [f"timer {tid} with {Time_Revert(v['remaining'])} left"
+                 for tid, v in Timers.items()]
+        
+    return "You have " + ", and ".join(parts)

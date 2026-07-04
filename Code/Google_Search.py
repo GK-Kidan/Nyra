@@ -1,16 +1,27 @@
-from googleapiclient.discovery import build
 import os
-from Backbone import say
 
-api_key = os.getenv("Google_API")
-cse_id = os.getenv("Google_CSE_ID")
-service = build("customsearch", "v1", developerKey=api_key)
+from googleapiclient.discovery import build
 
-#Google Queries
+import Backbone as Core
+
+API_Key = os.getenv("Google_API")
+CSE_ID  = os.getenv("Google_CSE_ID")
+Service = build("customsearch", "v1", developerKey=API_Key) if API_Key else None
+
 def Google_query(query):
-    res = service.cse().list(q=query, cx=cse_id, start=1).execute()
-    items = res.get("items", [])
+    if not Service or not CSE_ID:
+        Core.say("Search isn't configured right now")
+        return
+    
+    try:
+        res   = Service.cse().list(q=query, cx=CSE_ID, start=1).execute()
+        items = res.get("items", [])
 
-    say(items.get("snippet"))
+        if not items:
+            Core.say("I couldn't find anything on that")
+            return
+        
+        Core.say(items[0].get("snippet"))
 
-
+    except Exception as e:
+        Core.say("Something went wrong with the search")

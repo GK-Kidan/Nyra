@@ -1,9 +1,11 @@
 import requests
 import geocoder
-from datetime import datetime
-from Backbone import say
 
-WMO_CODES = {
+from datetime import datetime
+
+import Backbone as Core
+
+Weather_Codes = {
     0: "Clear sky", 
     1: "Mainly clear", 
     2: "Partly cloudy", 
@@ -26,61 +28,69 @@ WMO_CODES = {
 }
 
 def Coordinates(city):
-    r = requests.get(
-        "https://geocoding-api.open-meteo.com/v1/search",
-        params={"name": city, "count": 1, "language": "en", "format": "json"}
-    )
-    results = r.json().get("results")
-    if not results:
-        return None, None
+    try:
+        r = requests.get(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            params={"name": city, "count": 1, "language": "en", "format": "json"},
+            timeout=8,
+        )
+        results = r.json().get("results")
+
+        if not results:
+            return None, None
+        return results[0]["latitude"], results[0]["longitude"]
     
-    return results[0]["latitude"], results[0]["longitude"]
+    except Exception:
+        return None, None
 
-def _Weather(lat, lon):
-    now = datetime.now()
-    current_hour = now.hour
+def Weather(lat, lon):
+    try:
+        r = requests.get(
+            "https://api.open-meteo.com/v1/forecast",
+            params={
+                "latitude": lat,
+                "longitude": lon,
+                "current": ["temperature_2m", "precipitation", "weathercode", "windspeed_10m"],
+                "hourly": ["temperature_2m", "precipitation_probability", "weathercode"],
+                "forecast_days": 1,
+                "timezone": "auto",
+            },
+            timeout=8,
+        )
+        data = r.json()
 
-    r = requests.get(
-        "https://api.open-meteo.com/v1/forecast",
-        params={
-            "latitude": lat,
-            "longitude": lon,
-            "current": ["temperature_2m", "precipitation", "weathercode", "windspeed_10m"],
-            "hourly": ["temperature_2m", "precipitation_probability", "weathercode"],
-            "forecast_days": 1,
-            "timezone": "auto"
-        }
-    )
-    data = r.json()
+        Current = data["current"]
+        Temperatue = Current["temperature_2m"]
+        Rain = Current["precipitation"]
+        Description = Weather_Codes.get(Current["weathercode"], "Unknown")
 
-    # Current Weather
-    cur = data["current"]
-    temp = cur["temperature_2m"]
-    rain_mm = cur["precipitation"]
-    desc = WMO_CODES.get(cur["weathercode"], "Unknown")
-    wind = cur["windspeed_10m"]
+        Upcoming = data["hourly"]
+        Next_ID = min(datetime.now().hour + 1, 23)
+        Next_temp = Upcoming["temperature_2m"][Next_ID]
+        Next_desc = Weather_Codes.get(Upcoming["weathercode"][Next_ID], "Unknown")
+        Next_rain_chances = Upcoming["precipitation_probability"][Next_ID]
 
-    # Next hour
-    hours = data["hourly"]
-    next_idx = min(current_hour + 1, 23)
-    next_temp = hours["temperature_2m"][next_idx]
-    next_desc = WMO_CODES.get(hours["weathercode"][next_idx], "Unknown")
-    next_rain_prob = hours["precipitation_probability"][next_idx]
-
-    say(
-        f"The weather is {desc}, at {int(temp)} degrees celsius, "
-        f"with {int(rain_mm)} millimetres of rain currently. "
-        f"In the next hour expect {next_desc} at {int(next_temp)} degrees, "
-        f"with a {next_rain_prob} percent chance of rain."
-    )
+        Core.say(
+            f"The weather is {Description}, at {int(Temperatue)} degrees celsius, "
+            f"with {int(Rain)} millimetres of rain currently. "
+            f"In the next hour expect {Next_desc} at {int(Next_temp)} degrees, "
+            f"with a {Next_rain_chances} percent chance of rain."
+        )
+    except Exception as e:
+        print(f"[Weather] error: {e}")
+        Core.say("I couldn't reach the weather service")
 
 def _Run(City=None):
     if City and City.strip():
         lat, lon = Coordinates(City)
         if lat is None:
-            return f"Couldn't find weather for {City}."
+            Core.say(f"I couldn't find weather for {City}")
+            return
     else:
-        g = geocoder.ip('me')
-        lat, lon = g.latlng
+        try:
+            lat, lon = geocoder.ip("me").latlng
+        except Exception:
+            Core.say("I couldn't work out your location")
+            return
 
-    say(_Weather(lat, lon))
+    Weather(lat, lon)

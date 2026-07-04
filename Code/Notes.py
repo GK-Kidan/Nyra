@@ -1,81 +1,66 @@
-import json
 import os
+import json
+
 import Language_Model as LLM
+import Backbone as Core
 
-from Backbone import say, Voice_Input
+Storage = Core.Notes_File
 
-Storage = "../Files/Notes.json"
-
-def New_Note(Data):
-    # New Packet Note
-    Packet = {
-        Data[0]: {
-            "_Note": Data[1]
-        }
-    }
-
-    # Load existing notes
-    if os.path.exists(Storage):
-        with open(Storage, "r") as f:
+def Load():
+    if not os.path.exists(Storage):
+        return {}
+    try:
+        with open(Storage) as f:
             content = f.read().strip()
-            Notes = json.loads(content) if content else {}
-    else:
-        Notes = {}
+            return json.loads(content) if content else {}
+    except json.JSONDecodeError:
+        return {}
 
-    # Update note
-    Notes.update(Packet)
 
-    # Rewrite JSON
+def Save(notes):
     with open(Storage, "w") as f:
-        json.dump(Notes, f, indent=2)
+        json.dump(notes, f, indent=2)
 
-def Delete_Note(Heading):
-    #Opens existing notes
-    with open(Storage, "w+") as f:
-        f = json.load(f)
 
-        #Checks if note already exists
-        if Heading in f.keys():
-            try:
-                Data = (f[Heading])["_Note"]
-                say(f"is {Data} your intended note")
+def New_Note(header, content):
+    notes = Load()
+    notes[header] = {"_Note": content}
+    Save(notes)
+    Core.say(f"Saved note {header}")
 
-                #Checks if this is the correct note
-                if Voice_Input() == "yes":
-                    #Deletes note
-                    f = f.pop(Heading)
-                else:
-                    return
-            except:
-                return("File not found")
+
+def Read_Note(header):
+    notes = Load()
+
+    if header in notes:
+        Core.say(f"{header}: {notes[header]['_Note']}")
+
+    else:
+        Core.say(f"I couldn't find a note called {header}")
+
+
+def Delete_Note(header):
+    notes = Load()
+    if header in notes:
+        Core.say(f"Is {notes[header]['_Note']} the note you want to delete?")
+
+        if Core.Voice_Input() in ("yes", "yeah", "yep"):
+            notes.pop(header)
+            Save(notes)
+            Core.say("Note deleted")
         else:
-            return ("File not found")
+            Core.say("Leaving it as is")
 
-def Read_Note(Heading):
-    #Opens the file
-    with open(Storage, "r+") as f:
-        f = json.load(f)
-
-        #Tries to find existing
-        if Heading in f.keys():
-            try:
-                Data = (f[Heading])["_Note"]
-                return (Data)
-            except:
-                return ("File not found")
-        else:
-             return ("File not found")
+    else:
+        Core.say(f"I couldn't find a note called {header}")
 
 def Noting(Input, Key):
     match Key:
         case "_Add":
-            Header = LLM.Extract("notes_header",Input)
-            Content = LLM.Extract("notes_header",Input)
-            New_Note([Header,Content])
+            header  = LLM.Extract("notes_header", Input)
+            content = LLM.Extract("notes_content", Input)
+            New_Note(header, content)
         case "_Check":
-            Header = LLM.Extract("notes_header",Input)
-            Read_Note(Header)
+            Read_Note(LLM.Extract("notes_header", Input))
         case "_Delete":
-            Header = LLM.Extract("notes_header",Input)
-            Delete_Note(Header)
-           
+            Delete_Note(LLM.Extract("notes_header", Input))
