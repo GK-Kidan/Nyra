@@ -148,7 +148,9 @@ def Extract(Task, Phrase):
     if Task not in EXTRACT_PROMPTS:
         return Phrase
     messages = [{"role": "user", "content": EXTRACT_PROMPTS[Task] + Phrase}]
-    return Call(messages, max_tokens=80, temperature=0)
+    Value = Call(messages, max_tokens=80, temperature=0)
+    print(Value)
+    return Value
  
 # Wipe all History with the user
 def Clear_History():

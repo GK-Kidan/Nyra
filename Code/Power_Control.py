@@ -11,12 +11,21 @@ def Power_PC_Off():
 
 def Time_Extract(I):
     I = (I or "").lower()
-    H, M, S = 0
+    H, M, S = 0, 0, 0
 
-    H = (re.search(r"(\d+)\s*(hour|hours|hr|hrs|h)", I)).group(1)
-    M = (re.search(r"(\d+)\s*(minute|minutes|mins|min|m)", I)).group(1)
-    S = (re.search(r"(\d+)\s*(seconds|second|sec|secs|s)", I)).group(1)
-    
+    try:
+        H = int((re.search(r"(\d+)\s*(hour|hours|hr|hrs|h)", I)).group(1))
+    except:
+        pass
+    try:
+        M = int((re.search(r"(\d+)\s*(minute|minutes|mins|min|m)", I)).group(1))
+    except:
+        pass
+    try:
+        S = int((re.search(r"(\d+)\s*(seconds|second|sec|secs|s)", I)).group(1))
+    except:
+        pass
+
     return H * 3600 + M * 60 + S
 
 def Countdown(secs):

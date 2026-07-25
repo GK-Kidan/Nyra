@@ -10,11 +10,20 @@ Thread_Lock = threading.Lock()
 
 def Time_Extract(I):
     I = (I or "").lower()
-    H, M, S = 0
+    H, M, S = 0, 0, 0
 
-    H = (re.search(r"(\d+)\s*(hour|hours|hr|hrs|h)", I)).group(1)
-    M = (re.search(r"(\d+)\s*(minute|minutes|mins|min|m)", I)).group(1)
-    S = (re.search(r"(\d+)\s*(seconds|second|sec|secs|s)", I)).group(1)
+    try:
+        H = int((re.search(r"(\d+)\s*(hour|hours|hr|hrs|h)", I)).group(1))
+    except:
+        pass
+    try:
+        M = int((re.search(r"(\d+)\s*(minute|minutes|mins|min|m)", I)).group(1))
+    except:
+        pass
+    try:
+        S = int((re.search(r"(\d+)\s*(seconds|second|sec|secs|s)", I)).group(1))
+    except:
+        pass
 
     return H * 3600 + M * 60 + S
 
@@ -59,6 +68,7 @@ def Countdown(tid, pause_evt, stop_evt):
 
 
 def add_timer(Input):
+    print(Input)
     secs = Time_Extract(Input)
     if secs <= 0:
         Core.say("I didn't catch a duration for that timer")

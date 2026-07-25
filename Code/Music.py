@@ -16,10 +16,10 @@ from Backbone import say, Playlist_File, Music_Cache_Directory
 Cache_Limt = 5
 
 Saved_Profiles = {
+    "Indie/ Malcolm Todd Playlist/ Yearner Playlist": "https://youtube.com/playlist?list=PLPWllAhlkW2WUZCnsagZwkK9E53FWlluy&si=A8Yi2y0jVeSvdywP",
     "White Girl Music": "https://www.youtube.com/playlist?list=PLPWllAhlkW2U29GK1Bo0u1Py-tgRbhFrl",
     "Fighting Demons/ Gym Playlist": "https://youtube.com/playlist?list=PLPWllAhlkW2X3mU7BrtU3BMfQLUeCDtCw&si=hN6BmaIlY2gHgtcM",
     "Japan/ Eve Playlist": "https://youtube.com/playlist?list=PLPWllAhlkW2UN1yhi4PeI5mWSI9Yp5JBx&si=hhQRqPzm9EDqxUZg",
-    "Indie/ Malcolm Todd Playlist/ Yearner Playlist": "https://youtube.com/playlist?list=PLPWllAhlkW2WUZCnsagZwkK9E53FWlluy&si=A8Yi2y0jVeSvdywP",
 }
 
 Condition = threading.Condition()   
@@ -129,7 +129,7 @@ def Pygame_Play(path):
         Current_Backend = None
         return False
 
-def Play_File(path):
+def Play_Music_File(path):
     if Back_FF_Play and FF_Play(path):
         return
     if Back_Pygame and Pygame_Play(path):
@@ -154,7 +154,7 @@ def Play_File():
 
         Current_Song_Title, Current_Song_File = title, path
         say(f"Playing {title}")
-        Play_File(path)
+        Play_Music_File(path)
 
     Current_Song_Title = Current_Song_File = None
 

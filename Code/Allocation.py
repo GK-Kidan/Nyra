@@ -20,6 +20,7 @@ def Nyra():
 
     # Language Model assigns a token
     Token = LLM.Classify(Phrase)
+    print(Token)
     
     # Deploys a program relative to the given token and phrase
     Dispatch(Token, Phrase)
@@ -40,7 +41,8 @@ def Dispatch(Token, Phrase):
 
         # Timer
         case "Timer":
-            Timer.add_timer(LLM.Extract("timer", Phrase))
+            Data = LLM.Extract("timer", Phrase)
+            Timer.add_timer(Data)
             return
         
         case "Get_Timers":
