@@ -1,8 +1,8 @@
+import AppOpener
+
 import Timer
 import Notes
 import Reminder
-import pyautogui
-import AppOpener
 import Power_Control
 import Music
 import Weather
@@ -13,15 +13,25 @@ import Backbone as Core
 import Google_Search as Google
 import Media_Control as Media
 
+# pyautogui is imported lazily on first media-key press — it's a slow import
+# and most sessions never need it before the first command.
+def _Press(key, times=1):
+    import pyautogui
+    for _ in range(times):
+        pyautogui.press(key)
+
 # Works on identifying the function requested from the data
 def Nyra():
     # Extract Input
     Phrase = Core.Voice_Input()
+    if not Phrase:                      # silence / failed transcription no longer
+        Core.say("I didn't catch that") # crashes Classify with a None phrase
+        return
 
     # Language Model assigns a token
     Token = LLM.Classify(Phrase)
     print(Token)
-    
+
     # Deploys a program relative to the given token and phrase
     Dispatch(Token, Phrase)
 
@@ -39,29 +49,35 @@ def Dispatch(Token, Phrase):
             Power_Control.Power_Control(LLM.Extract("power_control", Phrase))
             return
 
-        # Timer
-        case "Timer":
-            Data = LLM.Extract("timer", Phrase)
-            Timer.add_timer(Data)
-            return
-        
-        case "Get_Timers":
-            Timer.check_timers(Phrase)
+        case "Power_Abort":
+            Power_Control.Abort()
             return
 
-        # Notes
+        # Timer
+        case "Timer":
+            Timer.add_timer(LLM.Extract("timer", Phrase))
+            return
+
+        case "Get_Timers":
+            Core.say(Timer.check_timers(Phrase))   # result was computed but never spoken
+            return
+
+        # Notes — now passes the required mode key, and reuses the spoken phrase
         case "Notes_Add":
-            Notes.Noting(Core.Voice_Input())
-            
+            Notes.Noting(Phrase, "_Add")
+            return
+
         case "Notes_Check":
-            Notes.Noting(Core.Voice_Input())
-            
+            Notes.Noting(Phrase, "_Check")
+            return
+
         case "Notes_Delete":
-            Notes.Noting(Core.Voice_Input())
+            Notes.Noting(Phrase, "_Delete")
+            return
 
         # Media Control
         case "Mute":
-            Core.volume.SetMasterVolumeLevelScalar(0, None)
+            Media.Mute()                # Core.volume never existed — this crashed
             return
 
         case "Volume_Control":
@@ -70,35 +86,38 @@ def Dispatch(Token, Phrase):
 
         case "Pause":
             Music.Pause()
-            pyautogui.press("playpause")
+            _Press("playpause")
             return
-        
+
         case "Resume":
             Music.Resume()
-            pyautogui.press("playpause")
+            _Press("playpause")
             return
 
         case "Next_Song":
             Music.Next()
-            pyautogui.press("nexttrack")
+            _Press("nexttrack")
             return
 
         case "Prev_Song":
             Music.Previous()
-            pyautogui.press("prevtrack")
-            pyautogui.press("prevtrack")
+            _Press("prevtrack", 2)
             return
 
         case "Repeat_Song":
             Music.Repeat()
-            pyautogui.press("prevtrack")
+            _Press("prevtrack")
             return
 
         # Playing Music
         case "Music_Playing":
-            Music.Play_Song(Core.Filter("_music",Phrase))
+            Music.Play_Song(Core.Filter("_music", Phrase))
             return
-        
+
+        case "Music_Stop":
+            Music.Stop()
+            return
+
         case "Playlist":
             descriptor = LLM.Extract("playlist", Phrase)
             Music.Play_Named_Playlist(descriptor)
@@ -114,36 +133,50 @@ def Dispatch(Token, Phrase):
             Weather._Run(LLM.Extract("weather", Phrase))
             return
 
-        # Calculator
+        # Calculator — Calculator is the module; the function inside it must be called
         case "Calculator":
-            Core.say(Calculator(LLM.Extract("calculator", Phrase)))
+            Core.say(Calculator.Calculator(LLM.Extract("calculator", Phrase)))
             return
 
-        # Reminders
+        # Reminders — the phrase is passed through, so a fully-specified command
+        # ("remind me in 5 minutes to check the oven") skips the question flow
         case "Reminder_Check":
-            Reminder.Process("Check",Phrase)
+            Reminder.Process("Check", Phrase)
+            return
 
         case "Reminder_Add":
-            Reminder.Process("Add")
+            Reminder.Process("Add", Phrase)
+            return
 
         case "Reminder_Delete":
-            Reminder.Process("Delete")
+            Reminder.Process("Delete", Phrase)
+            return
 
         # UI Navigation
         case "UI_Navigation":
             App = LLM.Extract("UI_Nav", Phrase)
-            AppOpener.open(App, match_closest=True)
-            return
-
-        # LLM Fallback
-        case "LLM":
-            Core.say(LLM.Chat(Phrase))
+            if not App:
+                Core.say("Which application?")
+                return
+            try:
+                if "close" in Phrase:
+                    AppOpener.close(App, match_closest=True, output=False)
+                else:
+                    AppOpener.open(App, match_closest=True, output=False)
+            except Exception as e:
+                print(f"[UI_Nav] {e}")
+                Core.say(f"I couldn't manage {App}")
             return
 
         # Clear LLM history
         case "LLM_Clear":
             LLM.Clear_History()
             Core.say("Got it, starting fresh")
+            return
+
+        # LLM Fallback
+        case "LLM":
+            Core.say(LLM.Chat(Phrase))
             return
 
         # Safety net

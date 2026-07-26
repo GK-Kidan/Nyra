@@ -1,25 +1,30 @@
 import requests
- 
+
 OLLAMA_URL  = "http://localhost:11434/api/chat"
 MODEL       = "llama3.2"
- 
+KEEP_ALIVE  = "30m"       # keep the model loaded between commands — kills the
+                          # multi-second reload Ollama does after 5 idle minutes
+
+# One session = connection reuse on every call instead of a new TCP handshake
+_Session    = requests.Session()
+
 _history    = []
 MAX_HISTORY = 10          # long-term context is handled elsewhere; keep this small
- 
+
 SYSTEM_PROMPT = """You are Nyra, a personal AI assistant. You are helpful, concise, warm and conversational.
 You are running on a Windows PC and integrated with the user's system.
 You can control timers, reminders, music, volume, notes, the weather, serve as a calculator, google stuff, Turn off the system.
 Keep responses short — you are being converted to speech, so avoid bullet points,
 markdown, or long lists. Respond in plain conversational sentences.
- 
+
 Keep away from following a reply with additional offers to help"""
- 
+
 INTENT_PROMPT = """You are classifying a voice command into exactly one of these intents:
     Google, Timer, Get_Timers, Mute, Volume_Control, Notes_Add, Notes_Check, Notes_Delete,
-    Pause, Resume, Next_Song, Prev_Song, Repeat_Song, Music_Playing, Playlist, Power_Off,
-    Ask_Time, Weather, Calculator, Reminder_Check, Reminder_Add, Reminder_Delete,
-    UI_Navigation, LLM_Clear
- 
+    Pause, Resume, Next_Song, Prev_Song, Repeat_Song, Music_Playing, Music_Stop, Playlist,
+    Power_Off, Power_Abort, Ask_Time, Weather, Calculator, Reminder_Check, Reminder_Add,
+    Reminder_Delete, UI_Navigation, LLM_Clear
+
 Guidance (examples, not an exhaustive list):
     Notes_Add      : "write me a note", "take this note"
     Notes_Check    : "read me a note", "give me a note"
@@ -33,6 +38,7 @@ Guidance (examples, not an exhaustive list):
     Get_Timers     : "what timers are running"
     Timer          : "set a timer for 5 minutes"
     Power_Off      : "turn off computer", "shut down", "system shutdown"
+    Power_Abort    : "cancel the shutdown", "abort the shutdown", "don't turn off"
     Google         : "google", "search for"
     Ask_Time       : "what's the time", "tell me the time"
     Weather        : "what's the weather like"
@@ -40,15 +46,16 @@ Guidance (examples, not an exhaustive list):
     Reminder_Check : "check my reminders"
     Reminder_Delete: "delete a reminder"
     Music_Playing  : "play", "put on"
+    Music_Stop     : "stop the music", "stop playing"
     Playlist       : "play my", "put on a playlist", "shuffle", "play the ... playlist"
     UI_Navigation  : "open", "launch", "close" (an application)
     LLM_Clear      : "clear history", "start over", "forget this conversation"
- 
+
 Reply with ONLY the intent label, nothing else.
 If it is a general question or none of the above fit, reply: LLM
- 
+
 Command: """
- 
+
 EXTRACT_PROMPTS = {
     "reminder_name":    "Extract only the reminder name or label from this phrase, or return an empty string if none. Reply with nothing else. Phrase: ",
     "notes_header":     "Extract only the header or name or title  of the note. Reply with nothing else. Phrase:",
@@ -86,74 +93,102 @@ EXTRACT_PROMPTS = {
                         "Nothing else, no explanation. Phrase: "
                         ),
 }
- 
+
 # Valid Tokens that can be returned
 _VALID_INTENTS = {
     "Google", "Timer", "Get_Timers", "Mute", "Volume_Control", "Notes_Add",
     "Notes_Check", "Notes_Delete", "Pause", "Resume", "Next_Song", "Prev_Song",
-    "Repeat_Song", "Music_Playing", "Playlist", "Power_Off", "Ask_Time", "Weather",
-    "Calculator", "Reminder_Check", "Reminder_Add", "Reminder_Delete",
-    "UI_Navigation", "LLM_Clear", "LLM",
+    "Repeat_Song", "Music_Playing", "Music_Stop", "Playlist", "Power_Off",
+    "Power_Abort", "Ask_Time", "Weather", "Calculator", "Reminder_Check",
+    "Reminder_Add", "Reminder_Delete", "UI_Navigation", "LLM_Clear", "LLM",
 }
 
-# Returns the response relative to the action
+# Longest labels first, so the substring pass can never return "Timer" for
+# "Get_Timers" or "LLM" for "LLM_Clear" (set order used to make this random).
+_INTENTS_BY_LENGTH = sorted(_VALID_INTENTS, key=len, reverse=True)
+
+# Returns the response relative to the action, or None if Ollama is unreachable
 def Call(messages, max_tokens=300, temperature=0.7):
     try:
-        r = requests.post(
+        r = _Session.post(
             OLLAMA_URL,
             json={
                 "model": MODEL,
                 "messages": messages,
                 "stream": False,
                 "options": {"num_predict": max_tokens, "temperature": temperature},
+                "keep_alive": KEEP_ALIVE,
             },
             timeout=60,
         )
         return r.json()["message"]["content"].strip()
-    except requests.exceptions.ConnectionError:
-        return "Sorry, I can not reach my brain right now."
     except Exception as e:
-        return f"Something went wrong: {str(e)}"
- 
+        print(f"[LLM] {e}")
+        return None
+
+# Fire a tiny request in the background at boot so the model is already loaded
+# when the first real command arrives.
+def Warm_Up():
+    try:
+        _Session.post(
+            OLLAMA_URL,
+            json={
+                "model": MODEL,
+                "messages": [{"role": "user", "content": "ping"}],
+                "stream": False,
+                "options": {"num_predict": 1},
+                "keep_alive": KEEP_ALIVE,
+            },
+            timeout=120,
+        )
+    except Exception:
+        pass
+
 # Returns a response
 def Chat(Phrase):
     global _history
     _history.append({"role": "user", "content": Phrase})
     if len(_history) > MAX_HISTORY:
         _history = _history[-MAX_HISTORY:]
- 
+
     messages = [{"role": "system", "content": SYSTEM_PROMPT}] + _history
     reply = Call(messages, max_tokens=300, temperature=0.7)
- 
+    if reply is None:
+        reply = "Sorry, I can not reach my brain right now."
+
     _history.append({"role": "assistant", "content": reply})
     return reply
 
 # Extract the appropriate token given the user's request
 def Classify(Phrase):
     raw = Call([{"role": "user", "content": INTENT_PROMPT + Phrase}],
-                max_tokens=10, temperature=0)
-    raw = raw.strip().strip(".").replace("`", "")
- 
+               max_tokens=10, temperature=0)
+    if not raw:
+        return "LLM"
+    raw = raw.strip().strip(".").replace("`", "").lower()
+
     # exact match first, then "contained" as a tolerance for chatty models
-    for label in _VALID_INTENTS:
-        if label.lower() == raw.lower():
+    for label in _INTENTS_BY_LENGTH:
+        if label.lower() == raw:
             return label
-    for label in _VALID_INTENTS:
-        if label.lower() in raw.lower():
+    for label in _INTENTS_BY_LENGTH:
+        if label.lower() in raw:
             return label
     return "LLM"
 
 # Extract Processing data from a phrase
 def Extract(Task, Phrase):
+    Phrase = Phrase or ""
     if Task not in EXTRACT_PROMPTS:
         return Phrase
     messages = [{"role": "user", "content": EXTRACT_PROMPTS[Task] + Phrase}]
     Value = Call(messages, max_tokens=80, temperature=0)
+    if Value is None:
+        return ""       # an Ollama error message must never be parsed as data
     print(Value)
     return Value
- 
+
 # Wipe all History with the user
 def Clear_History():
     global _history
     _history = []
-    

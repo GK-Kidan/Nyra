@@ -4,7 +4,7 @@ import threading
 
 import Backbone as Core
 
-Timers = {} 
+Timers = {}
 Next_ID = 1
 Thread_Lock = threading.Lock()
 
@@ -14,15 +14,15 @@ def Time_Extract(I):
 
     try:
         H = int((re.search(r"(\d+)\s*(hour|hours|hr|hrs|h)", I)).group(1))
-    except:
+    except (AttributeError, ValueError):
         pass
     try:
         M = int((re.search(r"(\d+)\s*(minute|minutes|mins|min|m)", I)).group(1))
-    except:
+    except (AttributeError, ValueError):
         pass
     try:
         S = int((re.search(r"(\d+)\s*(seconds|second|sec|secs|s)", I)).group(1))
-    except:
+    except (AttributeError, ValueError):
         pass
 
     return H * 3600 + M * 60 + S
@@ -48,7 +48,7 @@ def Countdown(tid, pause_evt, stop_evt):
     while True:
         if stop_evt.is_set():
             return
-        
+
         pause_evt.wait()
         time.sleep(1)
 
@@ -57,10 +57,11 @@ def Countdown(tid, pause_evt, stop_evt):
                 return
             Timers[tid]["remaining"] -= 1
             remaining = Timers[tid]["remaining"]
-        
+
         if remaining <= 0:
             break
 
+    Core.Play_Chime("_Time")
     Core.say(f"Timer {tid} is up")
 
     with Thread_Lock:
@@ -68,7 +69,6 @@ def Countdown(tid, pause_evt, stop_evt):
 
 
 def add_timer(Input):
-    print(Input)
     secs = Time_Extract(Input)
     if secs <= 0:
         Core.say("I didn't catch a duration for that timer")
@@ -81,11 +81,10 @@ def add_timer(Input):
         pause_evt = threading.Event()
         pause_evt.set()
         stop_evt = threading.Event()
+        t = threading.Thread(target=Countdown, args=(tid, pause_evt, stop_evt), daemon=True)
         Timers[tid] = {"pause": pause_evt, "stop": stop_evt,
-                        "remaining": secs, "total": secs}
+                       "remaining": secs, "total": secs, "thread": t}
 
-    t = threading.Thread(target=Countdown, args=(tid, pause_evt, stop_evt), daemon=True)
-    Timers[tid]["thread"] = t
     t.start()
     Core.say(f"Timer {tid} set for {Time_Revert(secs)}")
 
@@ -113,16 +112,16 @@ def check_timers(Input=None):
     with Thread_Lock:
         if not Timers:
             return "You have no timers running"
-        
+
         if m:
             tid = int(m.group(0))
 
             if tid in Timers:
                 return f"Timer {tid} finishes in {Time_Revert(Timers[tid]['remaining'])}"
-            
+
             return f"There's no timer numbered {tid}"
-        
+
         parts = [f"timer {tid} with {Time_Revert(v['remaining'])} left"
                  for tid, v in Timers.items()]
-        
+
     return "You have " + ", and ".join(parts)

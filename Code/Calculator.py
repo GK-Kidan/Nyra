@@ -5,7 +5,7 @@ import requests
 
 from Backbone import Calc_History_File
 
-History  = Calc_History_File
+History = Calc_History_File
 Wolfram = "https://api.wolframalpha.com/v1/result"
 API_Key = os.getenv("Wolfram_API")
 
@@ -18,7 +18,7 @@ Eval_Keys = {
 def Log(question, answer):
     if question or answer:
         try:
-            with open(History, "a+") as f:
+            with open(History, "a") as f:
                 f.write(f"Q: {question}\nA: {answer}\n\n")
         except Exception:
             pass
@@ -57,16 +57,16 @@ def Wolfram_Calculate(query):
 
 def Calculator(statement):
     statement = (statement or "").strip()
-    Log(statement, "")
+    if not statement:
+        return "I didn't catch the expression"
 
-    local = Local_Calculate(statement)
-    if local is not None:
-        Log("", local)
-        return local
+    result = Local_Calculate(statement)
+    if result is None:
+        result = Wolfram_Calculate(statement)
 
-    result = Wolfram_Calculate(statement)
     if result:
-        Log("", result)
+        # one clean Q/A pair per calculation, instead of two half-empty entries
+        Log(statement, result)
         return result
 
     return "Sorry, I couldn't work that out."

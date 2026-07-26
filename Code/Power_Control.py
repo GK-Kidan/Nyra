@@ -1,41 +1,33 @@
 import os
-import re
-import time
 import threading
 
 import Backbone as Core
+from Timer import Time_Extract, Time_Revert   # shared parser — no more duplicate copy
+
+_Cancel = threading.Event()
 
 def Power_PC_Off():
     Core.say("Turning the computer off")
-    os.system("shutdown -s -t 1")     # cancel within 30s with `shutdown -a`
-
-def Time_Extract(I):
-    I = (I or "").lower()
-    H, M, S = 0, 0, 0
-
-    try:
-        H = int((re.search(r"(\d+)\s*(hour|hours|hr|hrs|h)", I)).group(1))
-    except:
-        pass
-    try:
-        M = int((re.search(r"(\d+)\s*(minute|minutes|mins|min|m)", I)).group(1))
-    except:
-        pass
-    try:
-        S = int((re.search(r"(\d+)\s*(seconds|second|sec|secs|s)", I)).group(1))
-    except:
-        pass
-
-    return H * 3600 + M * 60 + S
+    # 5s OS-side grace (was 1s — no time to react to a misheard command).
+    # Cancellable with "cancel the shutdown" (Power_Abort) or `shutdown -a`.
+    os.system("shutdown -s -t 5")
 
 def Countdown(secs):
-    time.sleep(secs)
+    # waits on the event instead of a blind sleep, so Abort() can cancel it
+    if _Cancel.wait(secs):
+        return
     Power_PC_Off()
 
 def Power_Control(Phrase=None):
     secs = Time_Extract(Phrase)
     if secs > 0:
-        threading.Thread(target= Countdown, args=(secs,), daemon=True).start()
-        Core.say(f"I'll shut the computer down in {secs} seconds")
+        _Cancel.clear()
+        threading.Thread(target=Countdown, args=(secs,), daemon=True).start()
+        Core.say(f"I'll shut the computer down in {Time_Revert(secs)}")
     else:
         Power_PC_Off()
+
+def Abort():
+    _Cancel.set()               # cancels any pending python-side countdown
+    os.system("shutdown -a")    # cancels an already-scheduled OS shutdown
+    Core.say("Shutdown cancelled")
